@@ -10,10 +10,12 @@ namespace SeamsApp.Services.Commands
     public class AttendanceRecordService : IAttendanceRecordService
     {
         private readonly SeamsDbContext _dbContext;
+        private readonly IHttpContextAccessor _httpContextAccessor;
 
-        public AttendanceRecordService(SeamsDbContext dbContext)
+        public AttendanceRecordService(SeamsDbContext dbContext, IHttpContextAccessor httpContextAccessor)
         {
             _dbContext = dbContext;
+            _httpContextAccessor = httpContextAccessor;
         }
 
         public async Task<AttendanceRecordResponse> CreateAttendanceRecordAsync(AttendanceRecordRequest attendanceRecordRequest)
@@ -75,7 +77,33 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<AttendanceRecordResponse>> GetAllAttendanceRecordsAsync()
         {
-            return await BuildResponseQuery().ToListAsync();
+            var departmentId = await GetCallerDepartmentIdAsync();
+            var query = BuildResponseQuery();
+            if (departmentId != null)
+            {
+                query = query.Where(r => _dbContext.Attendances.Any(a =>
+                    a.AttendanceId == r.AttendanceID
+                    && _dbContext.Events.Any(e => e.EventId == a.EventId && e.DepartmentId == departmentId)));
+            }
+            return await query.ToListAsync();
+        }
+
+        private async Task<int?> GetCallerDepartmentIdAsync()
+        {
+            var userId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
+            return await _dbContext.Users
+                .Where(u => u.Id == userId)
+                .Select(u => u.DepartmentId)
+                .FirstOrDefaultAsync();
+        }
+
+        /// <summary>The session's staging department, or null when the session/event is unknown.</summary>
+        private async Task<int?> GetSessionDepartmentIdAsync(int attendanceId)
+        {
+            return await _dbContext.Attendances
+                .Where(a => a.AttendanceId == attendanceId)
+                .Join(_dbContext.Events, a => a.EventId, e => e.EventId, (a, e) => e.DepartmentId)
+                .FirstOrDefaultAsync();
         }
 
         public async Task<AttendanceRecordResponse> GetAttendanceRecordByIdAsync(int recordId)
@@ -88,6 +116,10 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<AttendanceRecordResponse>> GetAttendanceRecordsByAttendanceIdAsync(int attendanceId)
         {
+            var departmentId = await GetCallerDepartmentIdAsync();
+            if (departmentId != null && await GetSessionDepartmentIdAsync(attendanceId) != departmentId)
+                return Enumerable.Empty<AttendanceRecordResponse>();
+
             return await BuildResponseQuery()
                 .Where(r => r.AttendanceID == attendanceId)
                 .ToListAsync();
@@ -104,15 +136,25 @@ namespace SeamsApp.Services.Commands
             var now = DateTime.UtcNow;
             var studentYearLevel = student.YearLevel?.Trim();
 
+            // A student belongs to a school, not a department: they see sessions from
+            // every department of their school, grouped by the one that staged each.
+            var schoolId = await _dbContext.Users
+                .Where(u => u.Id == userId)
+                .Select(u => u.SchoolId)
+                .FirstOrDefaultAsync();
+
             // Fetch active sessions + events, then filter scope in memory
             // (string.Split on a column is not reliably translated by EF Core).
             var sessions = await _dbContext.Attendances
                 .Include(a => a.Event)
+                    .ThenInclude(e => e!.Department)
                 .Where(a => a.Event.Status == 1)
                 .ToListAsync();
 
             var visibleSessions = sessions
                 .Where(a => EventUtility.AppliesToYearLevel(a.Event, studentYearLevel))
+                .Where(a => schoolId == null
+                    || (a.Event!.Department != null && a.Event.Department.SchoolId == schoolId))
                 .ToList();
 
             var myRecords = await _dbContext.AttendanceRecords
@@ -129,6 +171,7 @@ namespace SeamsApp.Services.Commands
                 {
                     EventId = g.Key,
                     EventTitle = g.First().Event?.Title ?? string.Empty,
+                    DepartmentName = g.First().Event?.Department?.Name,
                     Date = g.First().Date,
                     Sessions = g
                         .OrderBy(a => a.StartTime)

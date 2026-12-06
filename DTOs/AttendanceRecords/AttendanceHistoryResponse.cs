@@ -14,6 +14,8 @@ namespace SeamsApp.DTOs.AttendanceRecords
     {
         public int EventId { get; set; }
         public string? EventTitle { get; set; }
+        /// <summary>The department that staged the event, for grouping a student's history.</summary>
+        public string? DepartmentName { get; set; }
         public DateTime Date { get; set; }
         public List<AttendanceSessionMarkResponse> Sessions { get; set; } = new();
     }

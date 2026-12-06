@@ -88,6 +88,21 @@ namespace SeamsApp.Services.Commands
             if (student == null || string.IsNullOrWhiteSpace(student.SchoolStudentId))
                 throw new InvalidOperationException("Student profile not found.");
 
+            // A student scans only sessions staged by departments of their own school.
+            var studentSchoolId = await _dbContext.Users
+                .Where(u => u.Id == userId)
+                .Select(u => u.SchoolId)
+                .FirstOrDefaultAsync();
+            var sessionSchoolId = attendance.Event.DepartmentId == null
+                ? null
+                : await _dbContext.Departments
+                    .Where(d => d.DepartmentId == attendance.Event.DepartmentId)
+                    .Select(d => (int?)d.SchoolId)
+                    .FirstOrDefaultAsync();
+
+            if (studentSchoolId != null && sessionSchoolId != null && sessionSchoolId != studentSchoolId)
+                throw new InvalidOperationException("This session belongs to another school.");
+
             if (!EventUtility.AppliesToYearLevel(attendance.Event, student.YearLevel?.Trim()))
                 throw new InvalidOperationException("This session is not open to your year level.");
 

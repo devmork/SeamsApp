@@ -62,7 +62,7 @@ namespace SeamsApp.Controllers
             return Ok(records);
         }
 
-        [Authorize(Roles = "department_admin,officer")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
         [HttpPost]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -77,7 +77,7 @@ namespace SeamsApp.Controllers
             return Ok(newRecord);
         }
 
-        [Authorize(Roles = "department_admin,officer")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
         [HttpPut("{recordId:int}")]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]

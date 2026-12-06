@@ -22,7 +22,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet]
-        [Authorize(Roles = "school_admin,officer")]
+        [Authorize(Roles = "school_admin")]
         [OutputCache(Duration = 30)]
         public async Task<ActionResult<IEnumerable<StudentResponse>>> GetAllActiveStudents()
         {
@@ -31,7 +31,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet("{studentId:int}")]
-        [Authorize(Roles = "school_admin,officer,student")]
+        [Authorize(Roles = "school_admin,student")]
         public async Task<ActionResult<StudentResponse>> GetStudentById(int studentId)
         {
             var student = await _studentService.GetStudentByIdAsync(studentId);
