@@ -98,9 +98,33 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         return session;
     }
 
+    private int? _schoolId;
+
+    /// <summary>
+    /// Registers (once per factory) a school owned by this test run, so school-bound
+    /// accounts have somewhere to live. Returns its id.
+    /// </summary>
+    public async Task<int> EnsureSchoolAsync()
+    {
+        if (_schoolId is not null) return _schoolId.Value;
+
+        var ceo = await LoginAsCeoAsync();
+        var response = await ceo.Client.PostAsJsonAsync("/api/school", new
+        {
+            name = "Test School",
+            emailDomains = new[] { $"test-{Guid.NewGuid():N}.local" }
+        });
+        response.EnsureSuccessStatusCode();
+
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        _schoolId = body.GetProperty("schoolId").GetInt32();
+        return _schoolId.Value;
+    }
+
     /// <summary>
     /// Creates a brand-new account with the given role (via the CEO's user-creation
     /// endpoint) and logs in as it. Uses a unique email per call so tests stay isolated.
+    /// Non-CEO accounts are bound to this factory's test school.
     /// </summary>
     public async Task<ApiSession> LoginAsRoleAsync(string role)
     {
@@ -108,7 +132,8 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         const string password = "Test-User123!";
 
         var ceo = await LoginAsCeoAsync();
-        var create = await ceo.Client.PostAsJsonAsync("/api/user", new { email, password, role });
+        int? schoolId = role == SeamsApp.Utilities.Roles.Ceo ? null : await EnsureSchoolAsync();
+        var create = await ceo.Client.PostAsJsonAsync("/api/user", new { email, password, role, schoolId });
         create.EnsureSuccessStatusCode();
 
         var session = CreateSession();

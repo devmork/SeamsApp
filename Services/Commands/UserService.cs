@@ -67,12 +67,24 @@ namespace SeamsApp.Services.Commands
             if (await _userManager.FindByEmailAsync(request.Email) != null)
                 throw new InvalidOperationException($"A user with email '{request.Email}' already exists.");
 
+            // Every account except the ceo belongs to exactly one school.
+            int? schoolId = null;
+            if (normalizedRole != Roles.Ceo)
+            {
+                if (request.SchoolId is not > 0)
+                    throw new InvalidOperationException("SchoolId is required for this role.");
+                if (!await _dbContext.Schools.AnyAsync(s => s.SchoolId == request.SchoolId))
+                    throw new InvalidOperationException($"School '{request.SchoolId}' does not exist.");
+                schoolId = request.SchoolId;
+            }
+
             var user = new User
             {
                 UserName = request.Email,
                 Email = request.Email,
                 EmailConfirmed = true,
                 IsActive = 1,
+                SchoolId = schoolId,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
             };
@@ -152,7 +164,8 @@ namespace SeamsApp.Services.Commands
                 UserName = user.UserName,
                 Email = user.Email,
                 IsActive = user.IsActive,
-                Role = roles.FirstOrDefault()
+                Role = roles.FirstOrDefault(),
+                SchoolId = user.SchoolId
             };
         }
 

@@ -9,6 +9,10 @@ namespace SeamsApp.Models
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+        /// <summary>The school this account belongs to. Null only for the CEO.</summary>
+        public int? SchoolId { get; set; }
+
+        public virtual School? School { get; set; }
         public virtual Student? Student { get; set; }
     }
 }

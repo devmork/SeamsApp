@@ -1,7 +1,10 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using SeamsApp.Data;
 using SeamsApp.DTOs.Auth;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
+using SeamsApp.Utilities;
 
 namespace SeamsApp.Services.Commands
 {
@@ -9,11 +12,13 @@ namespace SeamsApp.Services.Commands
     {
         private readonly UserManager<User> _userManager;
         private readonly SignInManager<User> _signInManager;
+        private readonly SeamsDbContext _dbContext;
 
-        public AuthService(UserManager<User> userManager, SignInManager<User> signInManager)
+        public AuthService(UserManager<User> userManager, SignInManager<User> signInManager, SeamsDbContext dbContext)
         {
             _userManager = userManager;
             _signInManager = signInManager;
+            _dbContext = dbContext;
         }
 
         public async Task<LoginResponse> LoginAsync(string email, string password)
@@ -23,6 +28,26 @@ namespace SeamsApp.Services.Commands
 
             if (user.IsActive != 1)
                 throw new UnauthorizedAccessException("This account is inactive.");
+
+            // The ceo always keeps access; every other account is bound to a school whose
+            // structural switch and subscription status gate login.
+            var roles = await _userManager.GetRolesAsync(user);
+            if (!roles.Contains(Roles.Ceo, StringComparer.OrdinalIgnoreCase))
+            {
+                if (user.SchoolId == null)
+                    throw new UnauthorizedAccessException("This account is not assigned to a school.");
+
+                var school = await _dbContext.Schools
+                    .Include(s => s.Subscription)
+                    .FirstOrDefaultAsync(s => s.SchoolId == user.SchoolId.Value);
+                if (school == null)
+                    throw new UnauthorizedAccessException("This account's school no longer exists.");
+                if (school.Active != 1)
+                    throw new UnauthorizedAccessException("This school is closed.");
+                if (string.Equals(school.Subscription?.Status, SubscriptionStatuses.Suspended,
+                        StringComparison.OrdinalIgnoreCase))
+                    throw new UnauthorizedAccessException("This school's subscription is suspended.");
+            }
 
             var result = await _signInManager.PasswordSignInAsync(
                 user,

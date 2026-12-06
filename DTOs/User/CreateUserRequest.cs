@@ -15,6 +15,9 @@ namespace SeamsApp.DTOs.User
         [Required(ErrorMessage = "Role is required.")]
         [MaxLength(50)]
         public string Role { get; set; } = string.Empty;
+
+        /// <summary>The school to bind the account to. Required for every role except ceo.</summary>
+        public int? SchoolId { get; set; }
     }
 }
 

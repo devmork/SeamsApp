@@ -9,6 +9,9 @@ namespace SeamsApp.DTOs.User
 
         /// <summary>The user's single application role, or null when unassigned.</summary>
         public string? Role { get; set; }
+
+        /// <summary>The school the account belongs to; null only for the ceo.</summary>
+        public int? SchoolId { get; set; }
     }
 }
 
