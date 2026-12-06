@@ -1,4 +1,4 @@
-﻿namespace SeamsApp.DTOs.Auth
+namespace SeamsApp.DTOs.Auth
 {
     public class UserRequest
     {
@@ -6,3 +6,4 @@
         public string? Email { get; set; }
     }
 }
+

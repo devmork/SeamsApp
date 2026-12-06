@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SeamsApp.DTOs.AttendanceRecords;
 using SeamsApp.Interfaces.Services.Commands;
@@ -12,13 +12,17 @@ namespace SeamsApp.Controllers
     public class AttendanceRecordController : ControllerBase
     {
         private readonly IAttendanceRecordService _attendanceRecordService;
+        private readonly IAttendanceQrService _attendanceQrService;
 
-        public AttendanceRecordController(IAttendanceRecordService attendanceRecordService)
+        public AttendanceRecordController(
+            IAttendanceRecordService attendanceRecordService,
+            IAttendanceQrService attendanceQrService)
         {
             _attendanceRecordService = attendanceRecordService;
+            _attendanceQrService = attendanceQrService;
         }
 
-        [Authorize(Roles = "Admin, Officer")]
+        [Authorize(Roles = "president,officer")]
         [HttpGet]
         [ProducesResponseType(typeof(IEnumerable<AttendanceRecordResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -28,7 +32,7 @@ namespace SeamsApp.Controllers
             return Ok(records);
         }
 
-        [Authorize(Roles = "Admin, Officer, Student")]
+        [Authorize(Roles = "ceo,headmaster,president,officer,student")]
         [HttpGet("{recordId:int}")]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -43,7 +47,7 @@ namespace SeamsApp.Controllers
             return Ok(record);
         }
 
-        [Authorize(Roles = "Admin, Officer")]
+        [Authorize(Roles = "president,officer")]
         [HttpGet("attendance/{attendanceId:int}")]
         [ProducesResponseType(typeof(IEnumerable<AttendanceRecordResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -58,7 +62,7 @@ namespace SeamsApp.Controllers
             return Ok(records);
         }
 
-        [Authorize(Roles = "Admin, Officer")]
+        [Authorize(Roles = "president,officer")]
         [HttpPost]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -73,7 +77,7 @@ namespace SeamsApp.Controllers
             return Ok(newRecord);
         }
 
-        [Authorize(Roles = "Admin, Officer")]
+        [Authorize(Roles = "president,officer")]
         [HttpPut("{recordId:int}")]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -88,7 +92,7 @@ namespace SeamsApp.Controllers
             return Ok(record);
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.President)]
         [HttpDelete("{recordId:int}")]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -103,7 +107,33 @@ namespace SeamsApp.Controllers
             return Ok(record);
         }
 
-        [Authorize(Roles = "Student")]
+        [Authorize(Roles = Roles.Student)]
+        [HttpPost("scan")]
+        [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<ActionResult<AttendanceRecordResponse>> ScanAttendanceQr([FromBody] AttendanceScanRequest request)
+        {
+            if (!ModelState.IsValid)
+            {
+                return ValidationProblem(ModelState);
+            }
+
+            var userId = ClaimsUtility.GetUserIdFromClaims(HttpContext);
+
+            try
+            {
+                var record = await _attendanceQrService.ScanSessionQrAsync(request.Token, userId);
+                return Ok(record);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { Error = ex.Message });
+            }
+        }
+
+        [Authorize(Roles = Roles.Student)]
         [HttpGet("me")]
         [ProducesResponseType(typeof(IEnumerable<EventAttendanceGroupResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -115,3 +145,4 @@ namespace SeamsApp.Controllers
         }
     }
 }
+

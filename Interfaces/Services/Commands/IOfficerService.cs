@@ -1,4 +1,4 @@
-﻿using SeamsApp.DTOs.AttendanceRecords;
+using SeamsApp.DTOs.AttendanceRecords;
 using SeamsApp.DTOs.Officer;
 
 namespace SeamsApp.Interfaces.Services.Commands
@@ -10,3 +10,4 @@ namespace SeamsApp.Interfaces.Services.Commands
         Task<IEnumerable<OfficerResponse>> GetAllOfficers();
     }
 }
+

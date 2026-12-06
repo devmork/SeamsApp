@@ -1,8 +1,7 @@
-﻿using AutoMapper;
+using AutoMapper;
 using SeamsApp.DTOs.Attendance;
 using SeamsApp.DTOs.Auth;
 using SeamsApp.DTOs.Event;
-using SeamsApp.DTOs.Officer;
 using SeamsApp.DTOs.Student;
 using SeamsApp.DTOs.StudentApplication;
 using SeamsApp.Models;
@@ -55,10 +54,7 @@ namespace SeamsApp.Utilities
                             .Split(',', StringSplitOptions.RemoveEmptyEntries)
                             .Select(s => s.Trim())
                             .ToList()));
-
-            // OFFICER
-            CreateMap<Officer, OfficerRequest>().ReverseMap();
-            CreateMap<Officer, OfficerResponse>().ReverseMap();
         }
     }
 }
+

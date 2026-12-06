@@ -1,4 +1,4 @@
-﻿namespace SeamsApp.DTOs.AttendanceRecords
+namespace SeamsApp.DTOs.AttendanceRecords
 {
     public class AttendanceSessionMarkResponse
     {

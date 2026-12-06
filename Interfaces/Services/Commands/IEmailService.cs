@@ -1,4 +1,4 @@
-﻿namespace SeamsApp.Interfaces.Services.Commands
+namespace SeamsApp.Interfaces.Services.Commands
 {
     public interface IEmailService
     {
@@ -6,3 +6,4 @@
         Task SendApplicationApprovedEmailAsync(string toEmail, string firstName, string tempPassword);
     }
 }
+

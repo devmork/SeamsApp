@@ -1,4 +1,4 @@
-﻿namespace SeamsApp.DTOs.Officer
+namespace SeamsApp.DTOs.Officer
 {
     public class OfficerRequest
     {
@@ -6,3 +6,4 @@
 
     }
 }
+

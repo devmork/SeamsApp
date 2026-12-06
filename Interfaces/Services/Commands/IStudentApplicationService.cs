@@ -1,4 +1,4 @@
-﻿using SeamsApp.DTOs.StudentApplication;
+using SeamsApp.DTOs.StudentApplication;
 
 namespace SeamsApp.Interfaces.Services.Commands
 {
@@ -17,3 +17,4 @@ namespace SeamsApp.Interfaces.Services.Commands
 
     }
 }
+

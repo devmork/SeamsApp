@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using SeamsApp.Models;
 
 namespace SeamsApp.Models.Base
 {
@@ -12,6 +13,7 @@ namespace SeamsApp.Models.Base
         [Key]
         public int StudentId { get; set; }
         public int UserId { get; set; }
+
         // PERSONAL INFORMATION
         public string? FirstName { get; set; }
         public string? MiddleName { get; set; }
@@ -19,18 +21,18 @@ namespace SeamsApp.Models.Base
         public string? Suffix { get; set; }
 
         // SCHOOL INFORMATION
-        public string? SchoolStudentId { get; set; }
+        [MaxLength(50)]
+        public string SchoolStudentId { get; set; } = string.Empty;
         public string? YearLevel { get; set; }
         public string? Course { get; set; }
 
         // PHOTO URL
         public string? PhotoUrl { get; set; }
-        public byte[]? QRCode { get; set; }
         public int Status { get; set; }
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public virtual User User { get; set; } = null!;
-
     }
 }
+

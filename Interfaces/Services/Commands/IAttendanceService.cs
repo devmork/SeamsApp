@@ -1,4 +1,4 @@
-﻿using SeamsApp.DTOs.Attendance;
+using SeamsApp.DTOs.Attendance;
 
 namespace SeamsApp.Interfaces.Services.Commands
 {
@@ -13,3 +13,4 @@ namespace SeamsApp.Interfaces.Services.Commands
 
     }
 }
+

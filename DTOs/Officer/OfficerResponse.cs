@@ -1,9 +1,8 @@
-﻿namespace SeamsApp.DTOs.Officer
+namespace SeamsApp.DTOs.Officer
 {
     public class OfficerResponse
     {
         public int UserId { get; set; }
-        public int OfficerId { get; set; }
         public string? FirstName { get; set; }
         public string? MiddleName { get; set; }
         public string? LastName { get; set; }
@@ -15,3 +14,4 @@
         public string? PhotoUrl { get; set; }
     }
 }
+

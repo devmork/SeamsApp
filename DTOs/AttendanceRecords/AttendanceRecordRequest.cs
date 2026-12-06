@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace SeamsApp.DTOs.AttendanceRecords
 {
@@ -9,3 +9,4 @@ namespace SeamsApp.DTOs.AttendanceRecords
         public int Status { get; set; } = 1;
     }
 }
+

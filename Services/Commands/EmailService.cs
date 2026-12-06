@@ -1,4 +1,4 @@
-﻿
+
 using Resend;
 using SeamsApp.Interfaces.Services.Commands;
 
@@ -61,3 +61,4 @@ namespace SeamsApp.Services.Commands
         }
     }
 }
+

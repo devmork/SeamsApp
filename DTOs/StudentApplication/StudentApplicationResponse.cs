@@ -1,4 +1,4 @@
-﻿namespace SeamsApp.DTOs.StudentApplication
+namespace SeamsApp.DTOs.StudentApplication
 {
     public class StudentApplicationResponse
     {
@@ -15,3 +15,4 @@
         public int Status { get; set; }
     }
 }
+

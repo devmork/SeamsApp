@@ -1,4 +1,4 @@
-﻿using SeamsApp.Models.Base;
+using SeamsApp.Models.Base;
 using System.ComponentModel.DataAnnotations;
 
 namespace SeamsApp.Models
@@ -18,3 +18,4 @@ namespace SeamsApp.Models
         public virtual ICollection<Attendance> Attendances { get; set; } = new List<Attendance>();
     }
 }
+

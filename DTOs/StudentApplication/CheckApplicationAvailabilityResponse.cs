@@ -1,4 +1,4 @@
-﻿using SeamsApp.Validations;
+using SeamsApp.Validations;
 using System.ComponentModel.DataAnnotations;
 
 namespace SeamsApp.DTOs.StudentApplication
@@ -12,3 +12,4 @@ namespace SeamsApp.DTOs.StudentApplication
         public bool IsAvailable => !EmailTaken && !SchoolStudentIdTaken;
     }
 }
+

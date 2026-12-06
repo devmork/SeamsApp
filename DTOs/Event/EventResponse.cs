@@ -1,4 +1,4 @@
-﻿namespace SeamsApp.DTOs.Event
+namespace SeamsApp.DTOs.Event
 {
     public class EventResponse
     {
@@ -9,3 +9,4 @@
         public List<string> TargetYearLevels { get; set; } = new();
     }
 }
+

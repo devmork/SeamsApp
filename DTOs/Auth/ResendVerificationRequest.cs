@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace SeamsApp.DTOs.Auth
 {
@@ -9,3 +9,4 @@ namespace SeamsApp.DTOs.Auth
         public string Email { get; set; } = string.Empty;
     }
 }
+

@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using SeamsApp.Data;
 using SeamsApp.DTOs.Event;
@@ -70,6 +70,17 @@ namespace SeamsApp.Services.Commands
             return response;
         }
 
+        public async Task<IEnumerable<EventResponse>> GetEventsForUserAsync(int userId)
+        {
+            // No department scoping anymore: all active events are visible to everyone.
+            var events = await _dbContext.Events
+                .Where(e => e.Status == 1)
+                .ToListAsync();
+
+            var response = _mapper.Map<IEnumerable<EventResponse>>(events);
+            return response;
+        }
+
         public async Task<EventResponse> GetEventByIdAsync(int eventId)
         {
             var existingEvent = await _dbContext.Events
@@ -96,3 +107,4 @@ namespace SeamsApp.Services.Commands
         }
     }
 }
+

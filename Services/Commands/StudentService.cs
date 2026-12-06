@@ -1,7 +1,6 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using QRCoder;
 using SeamsApp.Data;
 using SeamsApp.DTOs.Student;
 using SeamsApp.Interfaces.Services.Commands;
@@ -32,6 +31,9 @@ namespace SeamsApp.Services.Commands
             var student = await _dbContext.Students.FindAsync(studentId);
             if (student == null) return 0;
 
+            // Soft delete: students are never hard-deleted (see AGENTS.md convention).
+            student.Status = 0;
+            student.UpdatedAt = DateTime.UtcNow;
             _dbContext.Students.Update(student);
             return await _dbContext.SaveChangesAsync();
         }
@@ -53,8 +55,7 @@ namespace SeamsApp.Services.Commands
                         SchoolStudentId = s.SchoolStudentId,
                         YearLevel = s.YearLevel!.ToString(),
                         Course = s.Course,
-                        PhotoUrl = s.PhotoUrl,
-                        QRCode = s.QRCode
+                        PhotoUrl = s.PhotoUrl
                     })
                     .OrderBy(s => s.LastName)
                     .ToListAsync();
@@ -90,28 +91,37 @@ namespace SeamsApp.Services.Commands
             return _mapper.Map<StudentResponse>(student);
         }
 
-        public async Task<StudentResponse> GetStudentQRCodeInfoAsync(string schoolStudentId)
+        public async Task<int> UpdateStudentByIdAsync(int studentId, StudentRequest studentRequest)
         {
-            var student = await _dbContext.Students
-                .FirstOrDefaultAsync(s => s.SchoolStudentId == schoolStudentId);
+            if (studentRequest == null)
+                return 0;
 
-            if (student == null)
+            var student = await _dbContext.Students.FindAsync(studentId);
+            if (student == null) return 0;
+
+            // SchoolStudentId is the natural key used by attendance records; reject changes
+            // that would collide with another student.
+            if (!string.IsNullOrWhiteSpace(studentRequest.SchoolStudentId) &&
+                studentRequest.SchoolStudentId != student.SchoolStudentId &&
+                await _dbContext.Students.AnyAsync(s => s.StudentId != studentId && s.SchoolStudentId == studentRequest.SchoolStudentId))
             {
-                return null!;
+                return -1; // conflict: school student id already taken
             }
 
-            var qrGenerator = new QRCodeGenerator();
-            var qrData = qrGenerator.CreateQrCode(student.SchoolStudentId!, QRCodeGenerator.ECCLevel.Q);
-            var qrCode = new Base64QRCode(qrData).GetGraphic(20);
+            if (studentRequest.FirstName is not null) student.FirstName = studentRequest.FirstName;
+            if (studentRequest.MiddleName is not null) student.MiddleName = studentRequest.MiddleName;
+            if (studentRequest.LastName is not null) student.LastName = studentRequest.LastName;
+            if (studentRequest.Suffix is not null) student.Suffix = studentRequest.Suffix;
+            if (studentRequest.YearLevel is not null) student.YearLevel = studentRequest.YearLevel;
+            if (studentRequest.Course is not null) student.Course = studentRequest.Course;
+            if (studentRequest.PhotoUrl is not null) student.PhotoUrl = studentRequest.PhotoUrl;
+            if (studentRequest.SchoolStudentId is not null) student.SchoolStudentId = studentRequest.SchoolStudentId;
+            if (studentRequest.Status.HasValue) student.Status = studentRequest.Status.Value;
 
-            var response = _mapper.Map<StudentResponse>(student);
-
-            return response;
-        }
-
-        public Task<int> UpdateStudentByIdAsync(int studentId, StudentRequest studentRequest)
-        {
-            throw new NotImplementedException();
+            student.UpdatedAt = DateTime.UtcNow;
+            _dbContext.Students.Update(student);
+            return await _dbContext.SaveChangesAsync() > 0 ? studentId : 0;
         }
     }
 }
+

@@ -1,8 +1,7 @@
-ï»¿using AutoMapper;
+using AutoMapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using QRCoder;
 using SeamsApp.Data;
 using SeamsApp.DTOs.StudentApplication;
 using SeamsApp.Interfaces.Services.Commands;
@@ -23,7 +22,7 @@ namespace SeamsApp.Services.Commands
 
         private readonly IMapper _mapper;
         private readonly SeamsDbContext _dbContext;
-        private readonly IPasswordHasher<User> _passwordHasher;
+        private readonly UserManager<User> _userManager;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IEmailService _emailService;
 
@@ -34,13 +33,13 @@ namespace SeamsApp.Services.Commands
         public StudentApplicationService(
              IMapper mapper,
              SeamsDbContext dbContext,
-             IPasswordHasher<User> passwordHasher,
+             UserManager<User> userManager,
              IHttpContextAccessor httpContextAccessor,
              IEmailService emailService)
         {
             _dbContext = dbContext;
             _mapper = mapper;
-            _passwordHasher = passwordHasher;
+            _userManager = userManager;
             _httpContextAccessor = httpContextAccessor;
             _emailService = emailService;
         }
@@ -101,7 +100,7 @@ namespace SeamsApp.Services.Commands
             {
                 studentApplication = _mapper.Map<StudentApplication>(request);
                 studentApplication.Email = request.Email.Trim();
-                studentApplication.Status = 0; // UNVERIFIED â€” awaiting OTP
+                studentApplication.Status = 0; // UNVERIFIED — awaiting OTP
                 studentApplication.SubmittedAt = DateTime.UtcNow;
                 _dbContext.StudentApplications.Add(studentApplication);
             }
@@ -149,23 +148,31 @@ namespace SeamsApp.Services.Commands
             {
                 var user = new User
                 {
+                    UserName = existingStudentApplication.Email,
                     Email = existingStudentApplication.Email,
-                    Role = "Student",
+                    EmailConfirmed = true,
                     IsActive = 1,
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
                 };
 
-                user.PasswordHash = _passwordHasher.HashPassword(
-                    user,
-                    tempPassword);
+                var createUserResult = await _userManager.CreateAsync(user, tempPassword);
+                if (!createUserResult.Succeeded)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to create user: {string.Join("; ", createUserResult.Errors.Select(e => e.Description))}");
+                }
 
-                _dbContext.Users.Add(user);
-                await _dbContext.SaveChangesAsync();
+                var assignRoleResult = await _userManager.AddToRoleAsync(user, Roles.Student);
+                if (!assignRoleResult.Succeeded)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to assign student role: {string.Join("; ", assignRoleResult.Errors.Select(e => e.Description))}");
+                }
 
                 var student = new Student
                 {
-                    UserId = user.UserId,
+                    UserId = user.Id,
                     FirstName = existingStudentApplication.FirstName,
                     MiddleName = existingStudentApplication.MiddleName,
                     LastName = existingStudentApplication.LastName,
@@ -174,12 +181,6 @@ namespace SeamsApp.Services.Commands
                     YearLevel = existingStudentApplication.YearLevel,
                     Course = existingStudentApplication.Course,
                     PhotoUrl = existingStudentApplication.PhotoUrl,
-                    QRCode = QRCodeUtility.GenerateQRCode(
-                        existingStudentApplication.FirstName,
-                        existingStudentApplication.MiddleName ?? string.Empty,
-                        existingStudentApplication.LastName,
-                        existingStudentApplication.Suffix,
-                        existingStudentApplication.SchoolStudentId),
                     Status = 1, // ACTIVE
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
@@ -204,7 +205,7 @@ namespace SeamsApp.Services.Commands
                 throw;
             }
 
-            // Send outside the transaction â€” a slow/failed email should never
+            // Send outside the transaction — a slow/failed email should never
             // hold the DB transaction open or roll back a successful approval.
             await _emailService.SendApplicationApprovedEmailAsync(
                 existingStudentApplication.Email,
@@ -256,7 +257,7 @@ namespace SeamsApp.Services.Commands
                 throw new InvalidOperationException("Invalid verification code.");
 
             application.EmailVerified = true;
-            application.Status = 1; // now PENDING â€” visible to admin
+            application.Status = 1; // now PENDING — visible to admin
             application.OtpCodeHash = null;
             application.OtpExpiresAt = null;
             application.SubmittedAt = DateTime.UtcNow; // submission is now finalized for admin review
@@ -344,3 +345,4 @@ namespace SeamsApp.Services.Commands
         }
     }
 }
+

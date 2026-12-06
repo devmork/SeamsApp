@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace SeamsApp.Models
 {
@@ -11,6 +11,7 @@ namespace SeamsApp.Models
         public string LastName { get; set; } = string.Empty;
         public string? Suffix { get; set; }
         public string Email { get; set; } = string.Empty;
+        [MaxLength(50)]
         public string SchoolStudentId { get; set; } = string.Empty;
         public string YearLevel { get; set; } = string.Empty;
         public string Course { get; set; } = string.Empty;
@@ -32,3 +33,4 @@ namespace SeamsApp.Models
 
     }
 }
+

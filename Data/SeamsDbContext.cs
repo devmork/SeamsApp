@@ -1,22 +1,54 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SeamsApp.Models;
 using SeamsApp.Models.Base;
-using System;
 
 namespace SeamsApp.Data
 {
-    public class SeamsDbContext : DbContext
+    public class SeamsDbContext : IdentityDbContext<User, IdentityRole<int>, int>
     {
         public SeamsDbContext(DbContextOptions<SeamsDbContext> options) : base(options)
         {
         }
-        public DbSet<Admin> Admins { get; set; }
+
         public DbSet<Attendance> Attendances { get; set; }
         public DbSet<AttendanceRecord> AttendanceRecords { get; set; }
         public DbSet<Event> Events { get; set; }
-        public DbSet<Officer> Officers { get; set; }
         public DbSet<Student> Students { get; set; }
         public DbSet<StudentApplication> StudentApplications { get; set; }
-        public DbSet<User> Users { get; set; }
+
+        protected override void OnModelCreating(ModelBuilder builder)
+        {
+            base.OnModelCreating(builder);
+
+            builder.Entity<Student>()
+                .HasOne(s => s.User)
+                .WithOne(u => u.Student)
+                .HasForeignKey<Student>(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // SchoolStudentId is the natural key used by attendance records.
+            builder.Entity<Student>()
+                .HasAlternateKey(s => s.SchoolStudentId);
+
+            builder.Entity<AttendanceRecord>()
+                .HasOne(r => r.Attendance)
+                .WithMany(a => a.AttendanceRecords)
+                .HasForeignKey(r => r.AttendanceID)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<AttendanceRecord>()
+                .HasOne<Student>()
+                .WithMany()
+                .HasForeignKey(r => r.SchoolStudentID)
+                .HasPrincipalKey(s => s.SchoolStudentId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // A student can only be logged once per session, even under concurrent scans.
+            builder.Entity<AttendanceRecord>()
+                .HasIndex(r => new { r.AttendanceID, r.SchoolStudentID })
+                .IsUnique();
+        }
     }
 }

@@ -1,7 +1,6 @@
-﻿using AutoMapper;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SeamsApp.Data;
-using SeamsApp.DTOs.AttendanceRecords;
 using SeamsApp.DTOs.Officer;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
@@ -12,92 +11,73 @@ namespace SeamsApp.Services.Commands
     public class OfficerService : IOfficerService
     {
         private readonly SeamsDbContext _dbContext;
-        private readonly IMapper _mapper;
-        private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly UserManager<User> _userManager;
 
-        public OfficerService(SeamsDbContext dbContext,
-                              IMapper mapper,
-                              IHttpContextAccessor httpContextAccessor)
+        public OfficerService(SeamsDbContext dbContext, UserManager<User> userManager)
         {
-            _dbContext = dbContext; 
-            _mapper = mapper;
-            _httpContextAccessor = httpContextAccessor;
+            _dbContext = dbContext;
+            _userManager = userManager;
         }
+
         public async Task<int> CreateOfficerAsync(int userId)
         {
-            var adminId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
-
-            var user = await _dbContext.Users.FindAsync(userId);
+            var user = await _userManager.FindByIdAsync(userId.ToString());
             if (user == null)
-            {
                 return 0;
-            }
 
-            user.Role = "Officer";
-            _dbContext.Users.Update(user);
+            if (await _userManager.IsInRoleAsync(user, Roles.Officer))
+                return user.Id;
 
-            var newOfficer = new Officer
-            {
-                UserId = user.UserId,
-                AddedBy = adminId,
-                AddedAt = DateTime.UtcNow,
-                Status = 1
-            };
+            // Single-role app: promoting replaces any existing role (e.g. student).
+            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, user, Roles.Officer);
 
-            await _dbContext.Officers.AddAsync(newOfficer);
-            await _dbContext.SaveChangesAsync();
-
-            return newOfficer.OfficerId;
-
-        }
-
-        public async Task<IEnumerable<OfficerResponse>> GetAllOfficers()
-        {
-            var officers = await _dbContext.Officers
-                .Where(o => o.Status == 1)           
-                .Include(o => o.User)
-                .Select(o => new OfficerResponse
-                {
-                    OfficerId = o.OfficerId,
-                    UserId = o.UserId,
-                    Email = o.User.Email ?? string.Empty,
-                    FirstName = o.User.Student != null ? o.User.Student.FirstName ?? string.Empty : string.Empty,
-                    MiddleName = o.User.Student != null ? o.User.Student.MiddleName ?? string.Empty : string.Empty,
-                    LastName = o.User.Student != null ? o.User.Student.LastName ?? string.Empty : string.Empty,
-                    Suffix = o.User.Student != null ? o.User.Student.Suffix ?? string.Empty : string.Empty,
-                    SchoolStudentId = o.User.Student != null ? o.User.Student.SchoolStudentId ?? string.Empty : string.Empty,
-                    YearLevel = o.User.Student != null ? o.User.Student.YearLevel ?? string.Empty : string.Empty,
-                    Course = o.User.Student != null ? o.User.Student.Course ?? string.Empty : string.Empty,
-                    PhotoUrl = o.User.Student != null ? o.User.Student.PhotoUrl ?? string.Empty : string.Empty
-
-                })
-                .ToListAsync();
-
-            return _mapper.Map<IEnumerable<OfficerResponse>>(officers);
+            return user.Id;
         }
 
         public async Task<int> RemoveOfficerAsync(int userId)
         {
-            var user = await _dbContext.Users.FindAsync(userId);
+            var user = await _userManager.FindByIdAsync(userId.ToString());
             if (user == null)
-            {
                 return 0;
-            }
 
-            user.Role = "Student";
-            _dbContext.Users.Update(user);
-
-            var officer = _dbContext.Officers.FirstOrDefault(o => o.UserId == userId);
-            if (officer == null)
-            {
+            if (!await _userManager.IsInRoleAsync(user, Roles.Officer))
                 return 0;
-            }
 
-            _dbContext.Officers.Remove(officer);
-            await _dbContext.SaveChangesAsync();
+            // Demoted officers fall back to the student role.
+            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, user, Roles.Student);
 
-            return officer.OfficerId;
+            return user.Id;
+        }
 
+        public async Task<IEnumerable<OfficerResponse>> GetAllOfficers()
+        {
+            var users = await _userManager.GetUsersInRoleAsync(Roles.Officer);
+            if (users.Count == 0)
+                return Enumerable.Empty<OfficerResponse>();
+
+            var userIds = users.Select(u => u.Id).ToList();
+            var students = await _dbContext.Students
+                .Where(s => userIds.Contains(s.UserId))
+                .ToDictionaryAsync(s => s.UserId);
+
+            return users.Select(user =>
+            {
+                students.TryGetValue(user.Id, out var student);
+                return new OfficerResponse
+                {
+                    UserId = user.Id,
+                    Email = user.Email ?? string.Empty,
+                    FirstName = student?.FirstName ?? string.Empty,
+                    MiddleName = student?.MiddleName ?? string.Empty,
+                    LastName = student?.LastName ?? string.Empty,
+                    Suffix = student?.Suffix ?? string.Empty,
+                    SchoolStudentId = student?.SchoolStudentId ?? string.Empty,
+                    YearLevel = student?.YearLevel ?? string.Empty,
+                    Course = student?.Course ?? string.Empty,
+                    PhotoUrl = student?.PhotoUrl ?? string.Empty
+                };
+            }).ToList();
         }
     }
 }
+

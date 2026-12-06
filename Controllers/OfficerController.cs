@@ -1,9 +1,10 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SeamsApp.DTOs.Event;
 using SeamsApp.DTOs.Officer;
 using SeamsApp.Interfaces.Services.Commands;
+using SeamsApp.Utilities;
 
 namespace SeamsApp.Controllers
 {
@@ -19,7 +20,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.President)]
         [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -35,7 +36,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPatch("{userId:int}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.President)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<int>> RemoveOfficer(int userId)
@@ -45,7 +46,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.President)]
         [ProducesResponseType(typeof(IEnumerable<OfficerResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<IEnumerable<OfficerResponse>>> GetAllOfficers()
@@ -63,3 +64,5 @@ namespace SeamsApp.Controllers
         }
     }
 }
+
+

@@ -1,9 +1,11 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 using SeamsApp.DTOs.Event;
 using SeamsApp.DTOs.Student;
 using SeamsApp.Interfaces.Services.Commands;
+using SeamsApp.Utilities;
+using System.Threading.Tasks;
 
 namespace SeamsApp.Controllers
 {
@@ -19,7 +21,7 @@ namespace SeamsApp.Controllers
 
         [HttpGet]
         [OutputCache]
-        [Authorize(Roles ="Admin, Officer, Student")]
+        [Authorize(Roles = "president,officer")]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -35,8 +37,18 @@ namespace SeamsApp.Controllers
             return Ok(events);
         }
 
+        [HttpGet("my-events")]
+        [Authorize(Roles = "student")]
+        [ProducesResponseType(typeof(IEnumerable<EventResponse>), StatusCodes.Status200OK)]
+        public async Task<ActionResult<IEnumerable<EventResponse>>> GetMyEvents()
+        {
+            var userId = ClaimsUtility.GetUserIdFromClaims(HttpContext);
+            var events = await _eventService.GetEventsForUserAsync(userId);
+            return Ok(events);
+        }
+
         [HttpGet("{eventId}")]
-        [Authorize(Roles = "Admin, Officer")]
+        [Authorize(Roles = "president")]
         [OutputCache]
         [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -54,7 +66,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpPost]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.President)]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -69,7 +81,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPut("{eventId:int}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.President)]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -86,7 +98,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpDelete("{eventId:int}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.President)]
         [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -102,3 +114,5 @@ namespace SeamsApp.Controllers
         }
     }
 }
+
+

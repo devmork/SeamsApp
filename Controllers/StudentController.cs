@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 using SeamsApp.DTOs.Student;
@@ -22,7 +22,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet]
-        [Authorize(Roles = "Admin,Officer")]
+        [Authorize(Roles = "ceo,headmaster,officer")]
         [OutputCache(Duration = 30)]
         public async Task<ActionResult<IEnumerable<StudentResponse>>> GetAllActiveStudents()
         {
@@ -31,7 +31,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet("{studentId:int}")]
-        [Authorize(Roles = "Admin,Officer,Student")]
+        [Authorize(Roles = "ceo,headmaster,officer,student")]
         public async Task<ActionResult<StudentResponse>> GetStudentById(int studentId)
         {
             var student = await _studentService.GetStudentByIdAsync(studentId);
@@ -42,23 +42,8 @@ namespace SeamsApp.Controllers
             return Ok(student);
         }
 
-        [HttpGet("qr/{schoolStudentId}")]
-        [Authorize(Roles = "Admin,Officer")]
-        public async Task<ActionResult<StudentResponse>> GetStudentQRCodeInfo(string schoolStudentId)
-        {
-            if (string.IsNullOrWhiteSpace(schoolStudentId))
-                return BadRequest("School Student ID is required.");
-
-            var student = await _studentService.GetStudentQRCodeInfoAsync(schoolStudentId);
-
-            if (student == null)
-                return NotFound(new { Message = $"Student with School ID {schoolStudentId} not found." });
-
-            return Ok(student);
-        }
-
         [HttpPatch("{studentId:int}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Headmaster)]
         public async Task<ActionResult<int>> DeleteStudent(int studentId)
         {
             var result = await _studentService.DeleteStudentByIdAsync(studentId);
@@ -70,7 +55,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPut("{studentId:int}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Headmaster)]
         public async Task<ActionResult<int>> UpdateStudent(int studentId, [FromBody] StudentRequest studentRequest)
         {
             if (studentRequest == null)
@@ -81,11 +66,14 @@ namespace SeamsApp.Controllers
             if (result == 0)
                 return NotFound(new { Message = $"Student with ID {studentId} not found." });
 
+            if (result == -1)
+                return Conflict(new { Message = "School Student ID is already taken by another student." });
+
             return Ok(new { Message = "Student updated successfully." });
         }
 
         [HttpGet("me")]
-        [Authorize(Roles = "Student")]
+        [Authorize(Roles = Roles.Student)]
         public async Task<ActionResult<StudentResponse>> GetMyProfile()
         {
             var userId = ClaimsUtility.GetUserIdFromClaims(HttpContext);

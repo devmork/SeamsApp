@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace SeamsApp.DTOs.Attendance
 {
@@ -12,3 +12,4 @@ namespace SeamsApp.DTOs.Attendance
         public DateTime EndTime { get; set; }
     }
 }
+

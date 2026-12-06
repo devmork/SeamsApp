@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace SeamsApp.Validations
 {
@@ -17,7 +17,7 @@ namespace SeamsApp.Validations
         protected override ValidationResult? IsValid(
             object? value, ValidationContext validationContext)
         {
-            // Let [Required] handle null/empty — don't double-report.
+            // Let [Required] handle null/empty � don't double-report.
             if (value is null || string.IsNullOrWhiteSpace(value.ToString()))
                 return ValidationResult.Success;
 
@@ -36,3 +36,4 @@ namespace SeamsApp.Validations
         }
     }
 }
+

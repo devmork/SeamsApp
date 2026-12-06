@@ -6,25 +6,46 @@ ASP.NET Core 8 Web API (`net8.0`), single project. Entry point `Program.cs`. No 
 
 - `dotnet restore` → `dotnet build` → `dotnet run`. Swagger is enabled in all environments at `/swagger`. Launch profiles: `http` = `http://localhost:5035`, `https` = `https://localhost:7122` + `http://localhost:5035`.
 - EF Core is a **local tool**: run `dotnet tool restore` before `dotnet ef migrations add <Name>` / `dotnet ef database update`. `.config/dotnet-tools.json` pins `dotnet-ef` 10.0.9 while the EF Core packages are 9.0.17.
-- Smoke test: `POST /api/auth/login` with the seeded admin (below), then pass the token as `Bearer <token>` in Swagger's Authorize dialog. JWTs last 30 minutes.
+- Smoke test: `POST /api/auth/login` with the seeded superadmin (below) sets the `seams.auth` cookie; Swagger on the same origin sends it automatically. Use `GET /api/auth/me` to verify the session and `POST /api/auth/logout` to clear it. The SPA must send requests with credentials (`withCredentials` / `credentials: 'include'`).
 
 ## Configuration (fresh-clone gotcha)
 
-- All three `appsettings*.json` files are gitignored. They exist in this working tree but **a fresh clone has none**. Required keys: `ConnectionStrings:DefaultConnection`, `Jwt:Issuer`, `Jwt:Audience`, `Jwt:Key`, `Resend:ApiToken`, `Resend:FromEmail`.
-- `UserSecretsId` is set in `SeamsApp.csproj`; use `dotnet user-secrets set "Jwt:Key" "..."` etc. for local values. Never commit real keys.
-- DB is SQL Server. `Program.cs` calls `AdminSeeder.SeedAdmin` at startup inside a try/catch — a seed/DB failure is only **logged**, not fatal. Seeded admin when no `Admin` role user exists: `admin@dmc.edu.ph` / `DMC-ADMIN2026`.
+- All three `appsettings*.json` files are gitignored. They exist in this working tree but **a fresh clone has none**. Required keys: `ConnectionStrings:DefaultConnection`, `Resend:ApiToken`, `Resend:FromEmail`, and `AttendanceQr:SigningKey` (optional; falls back to `Jwt:Key`).
+- `UserSecretsId` is set in `SeamsApp.csproj`; use `dotnet user-secrets set "AttendanceQr:SigningKey" "..."` etc. for local values. Never commit real keys.
+- DB is SQL Server. `Program.cs` calls `IdentitySeeder.SeedAsync` at startup inside a try/catch — a seed/DB failure is only **logged**, not fatal. `Seeders/RoleSeeder.cs` seeds the `superadmin`, `admin`, `officer`, and `student` roles; `IdentitySeeder` then seeds the superadmin account: `admin@dmc.edu.ph` / `Dmc-Admin2026` by default (override with `Seed:SuperAdminEmail` / `Seed:SuperAdminPassword`). A configured password must satisfy the Identity policy in `Program.cs` (8+ chars, upper, lower, digit, non-alphanumeric). **`Seed:SuperAdminPassword` is required outside Development** — the app throws at startup if missing in production/staging.
 
 ## Architecture / conventions
 
 - Flow: Controller → `I*Service` → `*Service` → `SeamsDbContext` directly. Interfaces and implementations live under `Interfaces/Services/Commands/` and `Services/Commands/`. There is no repository layer, and `SeamsApp.csproj` explicitly excludes `Interfaces/Repositories/**` from compilation — don't put code there.
 - DI: `Program.cs` uses Scrutor to register **every class whose name ends in `Service`** as scoped against its implemented interfaces. New services must follow that suffix or be registered manually. The `*ServiceAttribute` classes in `Utilities/` are dead code, not a registration mechanism.
 - `Student` and `Attendance` files are in `Models/` but declare namespace `SeamsApp.Models.Base`; the other entities use `SeamsApp.Models`. Most files import both.
-- Roles are a plain string on `User` (no ASP.NET Identity roles despite the package reference); read the acting user via `Utilities/ClaimsUtility.cs`, with services injecting `IHttpContextAccessor`.
+- Auth is ASP.NET Core Identity with cookie authentication: `User : IdentityUser<int>` (PK is `Id`), roles in `AspNetRoles`. Use `UserManager<User>` / `SignInManager<User>`; never set roles by property. Role names are lowercase constants in `Utilities/Roles.cs` (`superadmin`, `admin`, `officer`, `student`). There is no role inheritance: endpoints that allow more than one role spell it out in the attribute, e.g. `[Authorize(Roles = "superadmin,admin")]`. Read the acting user via `Utilities/ClaimsUtility.cs`.
+- **One role per user.** Identity still uses `AspNetUserRoles`, but the app must never leave a user with two roles. Route every role change through `Utilities/IdentityRoleUtility.ReplaceRoleAsync` (promote/demote/reassign) — it removes the old role before adding the new one. Only brand-new accounts may use a plain `AddToRoleAsync`. DTOs expose a single `Role` string, not a list.
+- The cookie is `seams.auth` with HttpOnly, Secure, SameSite=None and an 8h sliding expiry; CORS uses `AllowCredentials()`, so hand-written clients must opt into credentials. There is no JWT bearer flow anymore. The `Admin` and `Officer` entities/tables are gone — officer status is the `officer` Identity role.
+- **CSRF protection:** ASP.NET Core Antiforgery is configured (`XSRF-TOKEN` cookie, `X-XSRF-TOKEN` header, SameSite=None/Secure) and `AutoValidateAntiforgeryTokenAttribute` is registered globally, so all unsafe methods (POST/PUT/DELETE/PATCH) require the antiforgery token. `GET /api/auth/csrf-token` (anonymous) issues the token for the SPA.
+- **Lockout:** Identity lockout is enabled (allowed for new users, 5 failed attempts, 5-minute lockout). `PasswordSignInAsync` uses `lockoutOnFailure: true`.
+- Migration `AddIdentityAndRoles` moves the legacy `Users`/`Admins`/`Officers` schema to Identity, backfills `UserName`/normalized fields, and copies legacy `Role` values into `AspNetUserRoles` before dropping `Role` (it drops the `Admins`/`Officers` tables). Apply with `dotnet ef database update`.
 - JSON is camelCase. CORS policy is `FrontendPolicy` (seams-web.vercel.app, localhost:5173). Output cache default is 15s; some GETs use `[OutputCache(Duration = 30)]`.
-- Integer `Status` flags, usually soft deletes: 1 active / 0 inactive for Student, Officer, Event, Attendance. StudentApplication: 0 unverified (awaiting OTP), 1 pending, 2 approved, 3 rejected. Attendance history marks: 1 present, 2 upcoming, 0 absent. AttendanceRecord create rejects duplicate student+session; its delete is a hard delete.
+- Integer `Status` flags, usually soft deletes: 1 active / 0 inactive for Student, Event, Attendance. StudentApplication: 0 unverified (awaiting OTP), 1 pending, 2 approved, 3 rejected. Attendance history marks: 1 present, 2 upcoming, 0 absent. AttendanceRecord create rejects duplicate student+session; its delete is a hard delete.
 - AutoMapper maps are centralized in `Utilities/AutoMapperUtility.cs` (`AutoMapperProfiles`) — register new maps there.
+- `Student.SchoolStudentId` is the natural/alternate key (max 50 chars) and `AttendanceRecord.SchoolStudentID` is a real FK to it (`Restrict` on delete). `(AttendanceID, SchoolStudentID)` is unique, so duplicate scans are rejected by the database as well as the service check. `CreatedBy`/`ReviewedBy` remain logical `int`s with no FK, and `Student` cascades from `AspNetUsers`.
+- Attendance QR flow: `GET /api/attendance/{attendanceId}/qr` (superadmin/admin/officer) returns a rotating signed token plus PNG; students submit it to `POST /api/attendance-record/scan`. Tokens rotate every 15s (`AttendanceQr:RotationSeconds`), are HMAC-signed with `AttendanceQr:SigningKey` (falls back to `Jwt:Key`), and the scan re-validates the session window, active event, and year-level targeting.
 
 ## Docs / deployment
 
 - `README.md` links to `docs/README.md`, but the `docs/` folder is tracked in HEAD yet deleted in this working tree. Older notes are recoverable with `git show HEAD:docs/<name>.md` (`CONVENTIONS`, `ARCHITECTURE`, `AUTHENTICATION`, `FEATURES`, `GETTING-STARTED`). Treat them as historical: source is authoritative (e.g. application status `0` for OTP was added later).
 - Production publish profile: `Properties/PublishProfiles/site76727-WebDeploy.pubxml` (WebDeploy to `seams.runasp.net`).
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in `devmork/SeamsApp` (via the `gh` CLI); the companion SPA repo `SeamsWeb` has its own separate tracker. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Standard vocabulary — `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at this repo's root. See `docs/agents/domain.md`.

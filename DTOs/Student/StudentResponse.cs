@@ -1,4 +1,4 @@
-﻿namespace SeamsApp.DTOs.Student
+namespace SeamsApp.DTOs.Student
 {
     public class StudentResponse
     {
@@ -13,7 +13,7 @@
         public string? YearLevel { get; set; }
         public string? Course { get; set; }
         public string? PhotoUrl { get; set; }
-        public byte[]? QRCode { get; set; }
         public int Status { get; set; }
     }
 }
+

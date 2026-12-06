@@ -1,51 +1,63 @@
-﻿using AutoMapper;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
-using SeamsApp.Data;
 using SeamsApp.DTOs.Auth;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
-using SeamsApp.Utilities;
 
 namespace SeamsApp.Services.Commands
 {
     public class AuthService : IAuthService
     {
-        private readonly SeamsDbContext _dbContext;
-        private readonly IJwtService _jwtService;
-        private readonly IMapper _mapper;
-        private readonly IPasswordHasher<User> _passwordHasher;
+        private readonly UserManager<User> _userManager;
+        private readonly SignInManager<User> _signInManager;
 
-        public AuthService(SeamsDbContext dbContext,
-                           IPasswordHasher<User> passwordHasher,
-                           IMapper mapper,
-                           IJwtService jwtService)
+        public AuthService(UserManager<User> userManager, SignInManager<User> signInManager)
         {
-            _dbContext = dbContext;
-            _jwtService = jwtService;
-            _mapper = mapper;
-            _passwordHasher = passwordHasher;
+            _userManager = userManager;
+            _signInManager = signInManager;
         }
 
         public async Task<LoginResponse> LoginAsync(string email, string password)
         {
-            var user = await _dbContext.Users
-                .FirstOrDefaultAsync(u => u.Email == email) ?? 
+            var user = await _userManager.FindByEmailAsync(email)
+                ?? throw new UnauthorizedAccessException("Invalid email or password.");
+
+            if (user.IsActive != 1)
+                throw new UnauthorizedAccessException("This account is inactive.");
+
+            var result = await _signInManager.PasswordSignInAsync(
+                user,
+                password,
+                isPersistent: true,
+                lockoutOnFailure: true);
+
+            if (!result.Succeeded)
                 throw new UnauthorizedAccessException("Invalid email or password.");
 
-            var result = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash!, password);
-            if (result == PasswordVerificationResult.Failed)
-                throw new UnauthorizedAccessException("Invalid email or password.");
+            return await BuildResponseAsync(user);
+        }
 
-            var token = _jwtService.GenerateToken(user);
+        public async Task LogoutAsync()
+        {
+            await _signInManager.SignOutAsync();
+        }
+
+        public async Task<LoginResponse?> GetCurrentUserAsync(int userId)
+        {
+            var user = await _userManager.FindByIdAsync(userId.ToString());
+            return user == null ? null : await BuildResponseAsync(user);
+        }
+
+        private async Task<LoginResponse> BuildResponseAsync(User user)
+        {
+            var roles = await _userManager.GetRolesAsync(user);
 
             return new LoginResponse
             {
-                Token = token,
-                UserId = user.UserId,
-                Email = user.Email!,
-                Role = user.Role!
+                UserId = user.Id,
+                Email = user.Email ?? string.Empty,
+                Role = roles.FirstOrDefault() ?? string.Empty
             };
         }
     }
 }
+

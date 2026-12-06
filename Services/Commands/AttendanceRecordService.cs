@@ -3,6 +3,7 @@ using SeamsApp.Data;
 using SeamsApp.DTOs.AttendanceRecords;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
+using SeamsApp.Utilities;
 
 namespace SeamsApp.Services.Commands
 {
@@ -41,7 +42,17 @@ namespace SeamsApp.Services.Commands
             };
 
             await _dbContext.AttendanceRecords.AddAsync(newRecord);
-            await _dbContext.SaveChangesAsync();
+            try
+            {
+                await _dbContext.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // A concurrent request won the race on the unique
+                // (AttendanceID, SchoolStudentID) index.
+                _dbContext.Entry(newRecord).State = EntityState.Detached;
+                return null!;
+            }
 
             return await GetAttendanceRecordByIdAsync(newRecord.RecordID);
         }
@@ -101,7 +112,7 @@ namespace SeamsApp.Services.Commands
                 .ToListAsync();
 
             var visibleSessions = sessions
-                .Where(a => EventAppliesToYearLevel(a.Event, studentYearLevel))
+                .Where(a => EventUtility.AppliesToYearLevel(a.Event, studentYearLevel))
                 .ToList();
 
             var myRecords = await _dbContext.AttendanceRecords
@@ -140,22 +151,6 @@ namespace SeamsApp.Services.Commands
                 .ToList();
         }
 
-        private static bool EventAppliesToYearLevel(Event ev, string? studentYearLevel)
-        {
-            // No scope ? visible to everyone.
-            if (string.IsNullOrWhiteSpace(ev.TargetYearLevels))
-                return true;
-
-            // Scoped event, but the student has no year level ? hide.
-            if (string.IsNullOrWhiteSpace(studentYearLevel))
-                return false;
-
-            return ev.TargetYearLevels
-                .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => s.Trim())
-                .Any(s => string.Equals(s, studentYearLevel.Trim(), StringComparison.OrdinalIgnoreCase));
-        }
-
         public async Task<AttendanceRecordResponse> UpdateAttendanceRecordAsync(int recordId, AttendanceRecordRequest attendanceRecordRequest)
         {
             var record = await _dbContext.AttendanceRecords.FindAsync(recordId);
@@ -168,7 +163,14 @@ namespace SeamsApp.Services.Commands
             record.Status = attendanceRecordRequest.Status;
 
             _dbContext.AttendanceRecords.Update(record);
-            await _dbContext.SaveChangesAsync();
+            try
+            {
+                await _dbContext.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                return null!;
+            }
 
             return await GetAttendanceRecordByIdAsync(recordId);
         }

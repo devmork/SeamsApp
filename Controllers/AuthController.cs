@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SeamsApp.DTOs.Auth;
@@ -15,11 +16,22 @@ namespace SeamsApp.Controllers
     {
         private readonly IAuthService _authService;
         private readonly IStudentApplicationService _studentApplicationService;
-        public AuthController(IAuthService authService, 
-               IStudentApplicationService studentApplicationService)
+        private readonly IAntiforgery _antiforgery;
+        public AuthController(IAuthService authService,
+               IStudentApplicationService studentApplicationService,
+               IAntiforgery antiforgery)
         {
             _authService = authService;
             _studentApplicationService = studentApplicationService;
+            _antiforgery = antiforgery;
+        }
+
+        [HttpGet("csrf-token")]
+        [AllowAnonymous]
+        public IActionResult GetCsrfToken()
+        {
+            var tokens = _antiforgery.GetAndStoreTokens(HttpContext);
+            return Ok(new { token = tokens.RequestToken });
         }
 
         [HttpPost("login")]
@@ -35,6 +47,21 @@ namespace SeamsApp.Controllers
             {
                 return Unauthorized(new { Error = ex.Message });
             }
+        }
+
+        [HttpPost("logout")]
+        public async Task<IActionResult> Logout()
+        {
+            await _authService.LogoutAsync();
+            return NoContent();
+        }
+
+        [HttpGet("me")]
+        public async Task<IActionResult> GetCurrentUser()
+        {
+            var userId = ClaimsUtility.GetUserIdFromClaims(HttpContext);
+            var user = await _authService.GetCurrentUserAsync(userId);
+            return user == null ? Unauthorized() : Ok(user);
         }
 
         [HttpPost("verify-email")]
@@ -82,3 +109,4 @@ namespace SeamsApp.Controllers
         }
     }
 }
+

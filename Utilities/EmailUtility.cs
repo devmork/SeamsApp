@@ -1,4 +1,4 @@
-ï»¿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace SeamsApp.Utilities
@@ -11,7 +11,7 @@ namespace SeamsApp.Utilities
         /// </summary>
         public static string GenerateOtp()
         {
-            const int max = 1_000_000; // 000000â€“999999
+            const int max = 1_000_000; // 000000–999999
             uint value;
             do
             {
@@ -63,7 +63,7 @@ namespace SeamsApp.Utilities
             for (int i = 4; i < buffer.Length; i++)
                 buffer[i] = all[RandomNumberGenerator.GetInt32(all.Length)];
 
-            // Fisherâ€“Yates shuffle so the guaranteed chars aren't always in slots 0â€“3
+            // Fisher–Yates shuffle so the guaranteed chars aren't always in slots 0–3
             for (int i = buffer.Length - 1; i > 0; i--)
             {
                 int j = RandomNumberGenerator.GetInt32(i + 1);
@@ -74,3 +74,4 @@ namespace SeamsApp.Utilities
         }
     }
 }
+

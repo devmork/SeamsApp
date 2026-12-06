@@ -1,11 +1,12 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 
 namespace SeamsApp.Utilities
 {
     public static class ClaimsUtility
     {
         /// <summary>
-        /// Extracts and validates the UserId from the JWT token claims.
+        /// Extracts and validates the UserId from the current Identity principal
+        /// (populated from the auth cookie by the Identity cookie handler).
         /// </summary>
         /// <param name="httpContext">The current HttpContext.</param>
         /// <returns>The UserId as an integer, or throws UnauthorizedAccessException if invalid.</returns>
@@ -20,7 +21,7 @@ namespace SeamsApp.Utilities
         }
 
         /// <summary>
-        /// Extracts the user's roles from the JWT token claims.
+        /// Extracts the user's roles from the current Identity principal.
         /// </summary>
         /// <param name="httpContext">The current HttpContext.</param>
         /// <returns>A list of role names.</returns>
@@ -42,7 +43,7 @@ namespace SeamsApp.Utilities
         }
 
         /// <summary>
-        /// Extracts the user's email from the JWT token claims.
+        /// Extracts the user's email from the current Identity principal.
         /// </summary>
         /// <param name="httpContext">The current HttpContext.</param>
         /// <returns>The user's email, or null if not found.</returns>
@@ -52,3 +53,4 @@ namespace SeamsApp.Utilities
         }
     }
 }
+

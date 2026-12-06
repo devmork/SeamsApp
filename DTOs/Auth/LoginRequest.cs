@@ -1,4 +1,4 @@
-﻿namespace SeamsApp.DTOs.Auth
+namespace SeamsApp.DTOs.Auth
 {
     public class LoginRequest
     {
@@ -6,4 +6,5 @@
         public string Password { get; set; } = string.Empty;
     }
 }
+
 
