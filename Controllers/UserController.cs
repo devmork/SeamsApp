@@ -38,7 +38,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "ceo,school_admin,headmaster")]
+        [Authorize(Roles = "ceo,school_admin")]
         [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -59,7 +59,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPost("{userId:int}/roles")]
-        [Authorize(Roles = "ceo,school_admin,headmaster")]
+        [Authorize(Roles = "ceo,school_admin")]
         [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
