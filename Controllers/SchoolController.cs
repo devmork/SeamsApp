@@ -12,10 +12,12 @@ namespace SeamsApp.Controllers
     public class SchoolController : ControllerBase
     {
         private readonly ISchoolService _schoolService;
+        private readonly IInvitationService _invitationService;
 
-        public SchoolController(ISchoolService schoolService)
+        public SchoolController(ISchoolService schoolService, IInvitationService invitationService)
         {
             _schoolService = schoolService;
+            _invitationService = invitationService;
         }
 
         [HttpGet]
@@ -76,6 +78,28 @@ namespace SeamsApp.Controllers
 
             var school = await _schoolService.SetActiveAsync(schoolId, request.Active);
             return school == null ? NotFound() : Ok(school);
+        }
+
+        /// <summary>Re-invite a school admin: replaces the outstanding invitation and emails a new link.</summary>
+        [HttpPost("{schoolId:int}/invitation")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> ReissueInvitation(
+            int schoolId, [FromBody] ReissueInvitationRequest request)
+        {
+            if (!ModelState.IsValid)
+                return ValidationProblem(ModelState);
+
+            try
+            {
+                await _invitationService.ReissueAsync(schoolId, request.Email);
+                return NoContent();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { Error = ex.Message });
+            }
         }
     }
 }

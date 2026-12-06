@@ -53,6 +53,11 @@ namespace SeamsApp.Services.Commands
             if (!await _roleManager.RoleExistsAsync(normalizedRole))
                 throw new InvalidOperationException($"Role '{normalizedRole}' does not exist.");
 
+            // School admins are born only by accepting an invitation.
+            if (normalizedRole == Roles.SchoolAdmin)
+                throw new InvalidOperationException(
+                    "School admin accounts are created through invitations, not directly.");
+
             // School admins may only create department admin accounts; ceo can create any role.
             var httpContext = _httpContextAccessor.HttpContext;
             var isCeo = httpContext?.User?.IsInRole(Roles.Ceo) == true;
@@ -107,6 +112,11 @@ namespace SeamsApp.Services.Commands
             var normalizedRole = NormalizeRole(role);
             if (!await _roleManager.RoleExistsAsync(normalizedRole))
                 throw new InvalidOperationException($"Role '{normalizedRole}' does not exist.");
+
+            // School admins are born only by accepting an invitation.
+            if (normalizedRole == Roles.SchoolAdmin)
+                throw new InvalidOperationException(
+                    "School admin accounts are created through invitations, not directly.");
 
             // School admins may only assign the department admin role; ceo can assign any role.
             var httpContext = _httpContextAccessor.HttpContext;

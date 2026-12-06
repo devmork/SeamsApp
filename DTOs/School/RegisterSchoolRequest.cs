@@ -12,6 +12,11 @@ namespace SeamsApp.DTOs.School
         [Required(ErrorMessage = "At least one email domain is required.")]
         [MinLength(1, ErrorMessage = "At least one email domain is required.")]
         public List<string> EmailDomains { get; set; } = new();
+
+        /// <summary>The invited school admin. The account is created when they accept.</summary>
+        [Required(ErrorMessage = "Admin email is required.")]
+        [EmailAddress(ErrorMessage = "Invalid admin email address.")]
+        public string AdminEmail { get; set; } = string.Empty;
     }
 
     public class SchoolResponse

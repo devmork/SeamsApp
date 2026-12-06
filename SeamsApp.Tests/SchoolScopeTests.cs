@@ -19,33 +19,40 @@ public class SchoolScopeTests
         return factory;
     }
 
-    private static async Task<(int SchoolId, string Domain)> RegisterSchoolAsync(ApiSession ceo)
+    /// <summary>
+    /// Registers a school and accepts its admin invitation (the only way a school admin
+    /// is born). Returns the logged-in admin, the school id, and the school's domain.
+    /// </summary>
+    private static async Task<(ApiSession Admin, int SchoolId, string Domain)> CreateSchoolWithAdminAsync(
+        SeamsWebApplicationFactory app, ApiSession ceo)
     {
         var domain = $"s{Guid.NewGuid():N}.local";
+        var adminEmail = $"sa-{Guid.NewGuid():N}@{domain}";
+        const string password = "Test-User123!";
+
         var response = await ceo.Client.PostAsJsonAsync("/api/school", new
         {
             name = $"School {Guid.NewGuid():N}",
-            emailDomains = new[] { domain }
+            emailDomains = new[] { domain },
+            adminEmail
         });
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        return (body.GetProperty("schoolId").GetInt32(), domain);
-    }
+        var schoolId = body.GetProperty("schoolId").GetInt32();
 
-    private static async Task<ApiSession> CreateSchoolAdminAsync(
-        SeamsWebApplicationFactory app, ApiSession ceo, int schoolId, string domain)
-    {
-        var email = $"sa-{Guid.NewGuid():N}@{domain}";
-        const string password = "Test-User123!";
-        var create = await ceo.Client.PostAsJsonAsync("/api/user", new
-        {
-            email, password, role = Roles.SchoolAdmin, schoolId
-        });
-        create.EnsureSuccessStatusCode();
+        var link = app.Email.Sent
+            .Last(e => e.Kind == SentEmailKind.SchoolAdminInvitation
+                    && e.To == adminEmail.ToLowerInvariant())
+            .Payload;
+        var token = Uri.UnescapeDataString(link.Split("token=")[1]);
+
+        var accept = await app.CreateSession().PostAsJsonAsync(
+            "/api/invitation/accept", new { token, password });
+        accept.EnsureSuccessStatusCode();
 
         var session = app.CreateSession();
-        (await session.LoginAsync(email, password)).EnsureSuccessStatusCode();
-        return session;
+        (await session.LoginAsync(adminEmail, password)).EnsureSuccessStatusCode();
+        return (session, schoolId, domain);
     }
 
     /// <summary>Signs up an applicant with the given domain and verifies the OTP. Returns the application id.</summary>
@@ -112,10 +119,8 @@ public class SchoolScopeTests
         using var app = await NewAppAsync();
         var ceo = await app.LoginAsCeoAsync();
 
-        var (schoolA, domainA) = await RegisterSchoolAsync(ceo);
-        var (schoolB, domainB) = await RegisterSchoolAsync(ceo);
-        var adminA = await CreateSchoolAdminAsync(app, ceo, schoolA, domainA);
-        var adminB = await CreateSchoolAdminAsync(app, ceo, schoolB, domainB);
+        var (adminA, _, domainA) = await CreateSchoolWithAdminAsync(app, ceo);
+        var (adminB, _, _) = await CreateSchoolWithAdminAsync(app, ceo);
 
         var applicationId = await SignupAsync(app, domainA, "2024-0002");
 
@@ -128,8 +133,7 @@ public class SchoolScopeTests
     {
         using var app = await NewAppAsync();
         var ceo = await app.LoginAsCeoAsync();
-        var (schoolId, domain) = await RegisterSchoolAsync(ceo);
-        var admin = await CreateSchoolAdminAsync(app, ceo, schoolId, domain);
+        var (admin, _, domain) = await CreateSchoolWithAdminAsync(app, ceo);
 
         var applicationId = await SignupAsync(app, domain, "2024-0003");
 
@@ -153,9 +157,8 @@ public class SchoolScopeTests
     {
         using var app = await NewAppAsync();
         var ceo = await app.LoginAsCeoAsync();
-        var (schoolA, domainA) = await RegisterSchoolAsync(ceo);
-        var (schoolB, domainB) = await RegisterSchoolAsync(ceo);
-        var adminB = await CreateSchoolAdminAsync(app, ceo, schoolB, domainB);
+        var (_, _, domainA) = await CreateSchoolWithAdminAsync(app, ceo);
+        var (adminB, _, _) = await CreateSchoolWithAdminAsync(app, ceo);
 
         var applicationId = await SignupAsync(app, domainA, "2024-0004");
 

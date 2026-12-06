@@ -24,7 +24,8 @@ public class SchoolTests
         var response = await ceo.Client.PostAsJsonAsync("/api/school", new
         {
             name = $"School {Guid.NewGuid():N}",
-            emailDomains = domains.Length > 0 ? domains : new[] { $"school-{Guid.NewGuid():N}.local" }
+            emailDomains = domains.Length > 0 ? domains : new[] { $"school-{Guid.NewGuid():N}.local" },
+            adminEmail = $"admin-{Guid.NewGuid():N}@test.local"
         });
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -69,7 +70,8 @@ public class SchoolTests
         var second = await ceo.Client.PostAsJsonAsync("/api/school", new
         {
             name = "Second School",
-            emailDomains = new[] { "shared.local" }
+            emailDomains = new[] { "shared.local" },
+            adminEmail = $"admin-{Guid.NewGuid():N}@test.local"
         });
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
     }
@@ -97,7 +99,7 @@ public class SchoolTests
         using var app = await NewAppAsync();
         var ceo = await app.LoginAsCeoAsync();
         var schoolId = await RegisterSchoolAsync(ceo);
-        var (email, password) = await CreateUserInSchoolAsync(ceo, schoolId, Roles.SchoolAdmin);
+        var (email, password) = await CreateUserInSchoolAsync(ceo, schoolId, Roles.Officer);
 
         // Sanity: the account can log in while active.
         var before = app.CreateSession();
@@ -130,7 +132,7 @@ public class SchoolTests
         using var app = await NewAppAsync();
         var ceo = await app.LoginAsCeoAsync();
         var schoolId = await RegisterSchoolAsync(ceo);
-        var (email, password) = await CreateUserInSchoolAsync(ceo, schoolId, Roles.SchoolAdmin);
+        var (email, password) = await CreateUserInSchoolAsync(ceo, schoolId, Roles.Officer);
 
         var close = await ceo.Client.PatchAsJsonAsync($"/api/school/{schoolId}", new { active = 0 });
         close.EnsureSuccessStatusCode();

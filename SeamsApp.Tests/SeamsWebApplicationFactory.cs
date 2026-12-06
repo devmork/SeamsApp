@@ -112,7 +112,8 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         var response = await ceo.Client.PostAsJsonAsync("/api/school", new
         {
             name = "Test School",
-            emailDomains = new[] { $"test-{Guid.NewGuid():N}.local" }
+            emailDomains = new[] { $"test-{Guid.NewGuid():N}.local" },
+            adminEmail = $"admin-{Guid.NewGuid():N}@test.local"
         });
         response.EnsureSuccessStatusCode();
 
@@ -122,9 +123,9 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>
-    /// Creates a brand-new account with the given role (via the CEO's user-creation
-    /// endpoint) and logs in as it. Uses a unique email per call so tests stay isolated.
-    /// Non-CEO accounts are bound to this factory's test school.
+    /// Creates a brand-new account with the given role and logs in as it. School admins
+    /// are created through the invitation flow (the only path); every other role goes
+    /// through the CEO's user-creation endpoint. Uses a unique email per call.
     /// </summary>
     public async Task<ApiSession> LoginAsRoleAsync(string role)
     {
@@ -132,14 +133,49 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         const string password = "Test-User123!";
 
         var ceo = await LoginAsCeoAsync();
-        int? schoolId = role == SeamsApp.Utilities.Roles.Ceo ? null : await EnsureSchoolAsync();
-        var create = await ceo.Client.PostAsJsonAsync("/api/user", new { email, password, role, schoolId });
-        create.EnsureSuccessStatusCode();
+        if (role == SeamsApp.Utilities.Roles.SchoolAdmin)
+        {
+            await CreateSchoolAdminAsync(ceo, email, password);
+        }
+        else
+        {
+            int? schoolId = role == SeamsApp.Utilities.Roles.Ceo ? null : await EnsureSchoolAsync();
+            var create = await ceo.Client.PostAsJsonAsync("/api/user", new { email, password, role, schoolId });
+            create.EnsureSuccessStatusCode();
+        }
 
         var session = CreateSession();
         var login = await session.LoginAsync(email, password);
         login.EnsureSuccessStatusCode();
         return session;
+    }
+
+    /// <summary>
+    /// Registers a school with this admin email, reads the invitation link from the
+    /// in-memory outbox, and accepts it with the given password. Returns the school id.
+    /// </summary>
+    public async Task<int> CreateSchoolAdminAsync(ApiSession ceo, string adminEmail, string password)
+    {
+        var response = await ceo.Client.PostAsJsonAsync("/api/school", new
+        {
+            name = $"School {Guid.NewGuid():N}",
+            emailDomains = new[] { $"d{Guid.NewGuid():N}.local" },
+            adminEmail
+        });
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        var schoolId = body.GetProperty("schoolId").GetInt32();
+
+        var link = Email.Sent
+            .Last(e => e.Kind == SentEmailKind.SchoolAdminInvitation && e.To == adminEmail.ToLowerInvariant())
+            .Payload;
+        var token = Uri.UnescapeDataString(link.Split("token=")[1]);
+
+        var accept = await CreateSession().PostAsJsonAsync(
+            "/api/invitation/accept", new { token, password });
+        accept.EnsureSuccessStatusCode();
+
+        return schoolId;
     }
 
     protected override void Dispose(bool disposing)

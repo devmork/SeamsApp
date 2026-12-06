@@ -9,10 +9,12 @@ namespace SeamsApp.Services.Commands
     public class SchoolService : ISchoolService
     {
         private readonly SeamsDbContext _dbContext;
+        private readonly IInvitationService _invitationService;
 
-        public SchoolService(SeamsDbContext dbContext)
+        public SchoolService(SeamsDbContext dbContext, IInvitationService invitationService)
         {
             _dbContext = dbContext;
+            _invitationService = invitationService;
         }
 
         public async Task<IEnumerable<SchoolResponse>> GetAllAsync()
@@ -59,8 +61,23 @@ namespace SeamsApp.Services.Commands
                 .Select(d => new SchoolEmailDomain { Domain = d })
                 .ToList();
 
-            _dbContext.Schools.Add(school);
-            await _dbContext.SaveChangesAsync();
+            // Registering a school is one atomic action: school + active subscription +
+            // the school admin invitation. The invitation email goes out as the last step.
+            using var transaction = await _dbContext.Database.BeginTransactionAsync();
+            try
+            {
+                _dbContext.Schools.Add(school);
+                await _dbContext.SaveChangesAsync();
+
+                await _invitationService.IssueAsync(school, request.AdminEmail);
+
+                await transaction.CommitAsync();
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
 
             return ToResponse(school);
         }

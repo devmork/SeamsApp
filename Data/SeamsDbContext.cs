@@ -20,6 +20,7 @@ namespace SeamsApp.Data
         public DbSet<School> Schools { get; set; }
         public DbSet<SchoolEmailDomain> SchoolEmailDomains { get; set; }
         public DbSet<Subscription> Subscriptions { get; set; }
+        public DbSet<SchoolAdminInvitation> SchoolAdminInvitations { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -86,6 +87,19 @@ namespace SeamsApp.Data
                 .WithMany()
                 .HasForeignKey(a => a.SchoolId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<SchoolAdminInvitation>()
+                .HasKey(i => i.InvitationId);
+
+            builder.Entity<SchoolAdminInvitation>()
+                .HasIndex(i => i.TokenHash)
+                .IsUnique();
+
+            builder.Entity<SchoolAdminInvitation>()
+                .HasOne(i => i.School)
+                .WithMany()
+                .HasForeignKey(i => i.SchoolId)
+                .OnDelete(DeleteBehavior.Cascade);
         }
     }
 }

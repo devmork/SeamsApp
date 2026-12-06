@@ -59,6 +59,28 @@ namespace SeamsApp.Services.Commands
                     $"Failed to send verification email: {response.Exception?.Message ?? "unknown error"}");
             }
         }
+
+        public async Task SendSchoolAdminInvitationEmailAsync(string toEmail, string schoolName, string acceptLink)
+        {
+            var message = new EmailMessage
+            {
+                From = _config["Resend:FromEmail"]!,
+                Subject = $"You're invited to administer {schoolName} on SEAMS",
+                HtmlBody = $"""
+                    <p>You have been invited to administer <strong>{schoolName}</strong> on SEAMS.</p>
+                    <p><a href="{acceptLink}">Accept the invitation</a> to set your password.</p>
+                    <p>This link can be used once and expires in 7 days.</p>
+                    """
+            };
+            message.To.Add(toEmail);
+
+            var response = await _resend.EmailSendAsync(message);
+            if (!response.Success)
+            {
+                throw new InvalidOperationException(
+                    $"Failed to send invitation email: {response.Exception?.Message ?? "unknown error"}");
+            }
+        }
     }
 }
 
