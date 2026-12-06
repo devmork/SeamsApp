@@ -194,3 +194,7 @@ app.UseOutputCache();
 app.MapControllers();
 app.Run();
 
+// Exposes the auto-generated Program class publicly so integration tests can use
+// WebApplicationFactory<Program>. No runtime behavior change.
+public partial class Program { }
+
