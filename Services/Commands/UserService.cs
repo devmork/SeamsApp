@@ -30,7 +30,18 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<UserResponse>> GetAllUsersAsync()
         {
-            var users = await _userManager.Users.OrderBy(u => u.Email).ToListAsync();
+            var query = _userManager.Users.AsQueryable();
+
+            // A school admin only ever sees their own school's accounts; the ceo sees all.
+            var callerId = GetCurrentUserId();
+            if (callerId != null)
+            {
+                var caller = await _userManager.FindByIdAsync(callerId.Value.ToString());
+                if (caller?.SchoolId is int schoolId)
+                    query = query.Where(u => u.SchoolId == schoolId);
+            }
+
+            var users = await query.OrderBy(u => u.Email).ToListAsync();
 
             var responses = new List<UserResponse>(users.Count);
             foreach (var user in users)
@@ -181,6 +192,38 @@ namespace SeamsApp.Services.Commands
             }
 
             return await ToResponseAsync(user);
+        }
+
+        /// <summary>
+        /// A school admin deactivates/reactivates accounts of their own school. Never
+        /// themselves, never the ceo. Role changes are not part of this.
+        /// </summary>
+        public async Task<UserResponse?> SetActiveAsync(int userId, int active)
+        {
+            var callerId = GetCurrentUserId()
+                ?? throw new InvalidOperationException("You are not authenticated.");
+            var caller = await _userManager.FindByIdAsync(callerId.ToString());
+            if (caller?.SchoolId == null)
+                throw new InvalidOperationException("You are not assigned to a school.");
+
+            var target = await _userManager.FindByIdAsync(userId.ToString());
+            if (target == null) return null;
+
+            if (target.Id == caller.Id)
+                throw new InvalidOperationException("You cannot change your own account status.");
+            if (await _userManager.IsInRoleAsync(target, Roles.Ceo))
+                throw new InvalidOperationException("The ceo account cannot be deactivated.");
+            if (target.SchoolId != caller.SchoolId)
+                throw new InvalidOperationException("This account belongs to another school.");
+
+            target.IsActive = active;
+            target.UpdatedAt = DateTime.UtcNow;
+            var result = await _userManager.UpdateAsync(target);
+            if (!result.Succeeded)
+                throw new InvalidOperationException(
+                    $"Failed to update the account: {string.Join("; ", result.Errors.Select(e => e.Description))}");
+
+            return await ToResponseAsync(target);
         }
 
         private async Task<UserResponse> ToResponseAsync(User user)

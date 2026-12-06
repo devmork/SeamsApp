@@ -79,6 +79,27 @@ namespace SeamsApp.Controllers
             }
         }
 
+        [HttpPatch("{userId:int}/status")]
+        [Authorize(Roles = Roles.SchoolAdmin)]
+        [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<ActionResult<UserResponse>> SetActive(int userId, [FromBody] UpdateUserStatusRequest request)
+        {
+            if (!ModelState.IsValid)
+                return ValidationProblem(ModelState);
+
+            try
+            {
+                var user = await _userService.SetActiveAsync(userId, request.Active);
+                return user == null ? NotFound() : Ok(user);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { Error = ex.Message });
+            }
+        }
+
         [HttpDelete("{userId:int}/roles/{role}")]
         [Authorize(Roles = "ceo,school_admin")]
         [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
