@@ -47,6 +47,18 @@ namespace SeamsApp.Services.Commands
         {
             var normalizedEmail = request.Email!.Trim().ToLowerInvariant();
 
+            // The school is inferred from the applicant's email domain; a domain no
+            // school allows means signup is not available.
+            var domain = normalizedEmail.Contains('@')
+                ? normalizedEmail[(normalizedEmail.LastIndexOf('@') + 1)..]
+                : string.Empty;
+            var schoolId = await _dbContext.SchoolEmailDomains
+                .Where(d => d.Domain == domain)
+                .Select(d => (int?)d.SchoolId)
+                .FirstOrDefaultAsync()
+                ?? throw new InvalidOperationException(
+                    "Signup is not available for this email domain.");
+
             var duplicateEmailApplication = await _dbContext.StudentApplications
                         .AnyAsync(a => a.Email != null
                                     && a.Email.ToLower() == normalizedEmail
@@ -92,6 +104,7 @@ namespace SeamsApp.Services.Commands
             {
                 _mapper.Map(request, staleUnverified);
                 staleUnverified.Email = request.Email.Trim();
+                staleUnverified.SchoolId = schoolId;
                 staleUnverified.Status = 0; // still UNVERIFIED
                 staleUnverified.SubmittedAt = DateTime.UtcNow;
                 studentApplication = staleUnverified;
@@ -100,7 +113,8 @@ namespace SeamsApp.Services.Commands
             {
                 studentApplication = _mapper.Map<StudentApplication>(request);
                 studentApplication.Email = request.Email.Trim();
-                studentApplication.Status = 0; // UNVERIFIED — awaiting OTP
+                studentApplication.SchoolId = schoolId;
+                studentApplication.Status = 0; // UNVERIFIED ï¿½ awaiting OTP
                 studentApplication.SubmittedAt = DateTime.UtcNow;
                 _dbContext.StudentApplications.Add(studentApplication);
             }
@@ -124,6 +138,12 @@ namespace SeamsApp.Services.Commands
             {
                 return 0;
             }
+
+            // Guard: the application belongs to the reviewer's school.
+            var reviewerSchoolId = await GetCurrentUserSchoolIdAsync();
+            if (reviewerSchoolId == null
+                || existingStudentApplication.SchoolId != reviewerSchoolId)
+                throw new InvalidOperationException("This application does not belong to your school.");
 
             // Guard: only pending can be approved
             if (existingStudentApplication.Status != 1)
@@ -152,6 +172,7 @@ namespace SeamsApp.Services.Commands
                     Email = existingStudentApplication.Email,
                     EmailConfirmed = true,
                     IsActive = 1,
+                    SchoolId = existingStudentApplication.SchoolId,
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
                 };
@@ -205,7 +226,7 @@ namespace SeamsApp.Services.Commands
                 throw;
             }
 
-            // Send outside the transaction — a slow/failed email should never
+            // Send outside the transaction ï¿½ a slow/failed email should never
             // hold the DB transaction open or roll back a successful approval.
             await _emailService.SendApplicationApprovedEmailAsync(
                 existingStudentApplication.Email,
@@ -222,6 +243,11 @@ namespace SeamsApp.Services.Commands
             {
                 return 0;
             }
+
+            var reviewerSchoolId = await GetCurrentUserSchoolIdAsync();
+            if (reviewerSchoolId == null
+                || existingStudentApplication.SchoolId != reviewerSchoolId)
+                throw new InvalidOperationException("This application does not belong to your school.");
 
             if (existingStudentApplication.Status != 1)
                 throw new InvalidOperationException("Only pending applications can be rejected.");
@@ -257,7 +283,7 @@ namespace SeamsApp.Services.Commands
                 throw new InvalidOperationException("Invalid verification code.");
 
             application.EmailVerified = true;
-            application.Status = 1; // now PENDING — visible to admin
+            application.Status = 1; // now PENDING ï¿½ visible to admin
             application.OtpCodeHash = null;
             application.OtpExpiresAt = null;
             application.SubmittedAt = DateTime.UtcNow; // submission is now finalized for admin review
@@ -293,29 +319,46 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<StudentApplicationResponse>> GetAllPendingStudentApplicationsAsync()
         {
-            var approvedApplications = await _dbContext.StudentApplications.Where(app => app.Status == 1).ToListAsync();
-            var response = _mapper.Map<IEnumerable<StudentApplicationResponse>>(approvedApplications);
-            return response;
+            var applications = await ApplicationsOfMySchoolAsync(1);
+            return _mapper.Map<IEnumerable<StudentApplicationResponse>>(applications);
         }
         public async Task<IEnumerable<StudentApplicationResponse>> GetAllApprovedStudentApplicationsAsync()
         {
-            var approvedApplications = await _dbContext.StudentApplications.Where(app => app.Status == 2).ToListAsync();
-            var response = _mapper.Map<IEnumerable<StudentApplicationResponse>>(approvedApplications);
-            return response;
+            var applications = await ApplicationsOfMySchoolAsync(2);
+            return _mapper.Map<IEnumerable<StudentApplicationResponse>>(applications);
         }
 
         public async Task<IEnumerable<StudentApplicationResponse>> GetAllRejectedStudentApplicationsAsync()
         {
-            var rejectApplications = await _dbContext.StudentApplications.Where(app => app.Status == 3).ToListAsync();
-            var response = _mapper.Map<IEnumerable<StudentApplicationResponse>>(rejectApplications);
-            return response;
+            var applications = await ApplicationsOfMySchoolAsync(3);
+            return _mapper.Map<IEnumerable<StudentApplicationResponse>>(applications);
         }
 
         public async Task<IEnumerable<StudentApplicationResponse>> GetAllStudentApplicationsAsync()
         {
-            var studentApplications = await _dbContext.StudentApplications.ToListAsync();
-            var response = _mapper.Map<IEnumerable<StudentApplicationResponse>>(studentApplications);
-            return response;
+            var schoolId = await GetCurrentUserSchoolIdAsync();
+            var applications = await _dbContext.StudentApplications
+                .Where(app => app.SchoolId == schoolId)
+                .ToListAsync();
+            return _mapper.Map<IEnumerable<StudentApplicationResponse>>(applications);
+        }
+
+        /// <summary>Applications with the given status, limited to the caller's school.</summary>
+        private async Task<List<StudentApplication>> ApplicationsOfMySchoolAsync(int status)
+        {
+            var schoolId = await GetCurrentUserSchoolIdAsync();
+            return await _dbContext.StudentApplications
+                .Where(app => app.Status == status && app.SchoolId == schoolId)
+                .ToListAsync();
+        }
+
+        private async Task<int?> GetCurrentUserSchoolIdAsync()
+        {
+            var userId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
+            return await _dbContext.Users
+                .Where(u => u.Id == userId)
+                .Select(u => u.SchoolId)
+                .FirstOrDefaultAsync();
         }
 
         public async Task<CheckApplicationAvailabilityResponse> CheckApplicationAvailabilityAsync(string email, string schoolStudentId)

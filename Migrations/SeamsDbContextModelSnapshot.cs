@@ -431,6 +431,9 @@ namespace SeamsApp.Migrations
                     b.Property<int>("ReviewedBy")
                         .HasColumnType("int");
 
+                    b.Property<int?>("SchoolId")
+                        .HasColumnType("int");
+
                     b.Property<string>("SchoolStudentId")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -450,6 +453,8 @@ namespace SeamsApp.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("ApplicationId");
+
+                    b.HasIndex("SchoolId");
 
                     b.ToTable("StudentApplications");
                 });
@@ -660,6 +665,16 @@ namespace SeamsApp.Migrations
                         .HasForeignKey("SchoolId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("School");
+                });
+
+            modelBuilder.Entity("SeamsApp.Models.StudentApplication", b =>
+                {
+                    b.HasOne("SeamsApp.Models.School", "School")
+                        .WithMany()
+                        .HasForeignKey("SchoolId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("School");
                 });

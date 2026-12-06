@@ -80,6 +80,12 @@ namespace SeamsApp.Data
                 .WithMany()
                 .HasForeignKey(u => u.SchoolId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<StudentApplication>()
+                .HasOne(a => a.School)
+                .WithMany()
+                .HasForeignKey(a => a.SchoolId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }
