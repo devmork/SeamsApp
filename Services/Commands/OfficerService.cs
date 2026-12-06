@@ -12,11 +12,55 @@ namespace SeamsApp.Services.Commands
     {
         private readonly SeamsDbContext _dbContext;
         private readonly UserManager<User> _userManager;
+        private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly IEmailService _emailService;
 
-        public OfficerService(SeamsDbContext dbContext, UserManager<User> userManager)
+        public OfficerService(
+            SeamsDbContext dbContext,
+            UserManager<User> userManager,
+            IHttpContextAccessor httpContextAccessor,
+            IEmailService emailService)
         {
             _dbContext = dbContext;
             _userManager = userManager;
+            _httpContextAccessor = httpContextAccessor;
+            _emailService = emailService;
+        }
+
+        public async Task<int> CreateOfficerAccountAsync(string email)
+        {
+            var normalized = email.Trim().ToLowerInvariant();
+            if (await _userManager.FindByEmailAsync(normalized) != null)
+                throw new InvalidOperationException($"A user with email '{normalized}' already exists.");
+
+            var actingId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
+            var acting = await _userManager.FindByIdAsync(actingId.ToString());
+            if (acting?.DepartmentId == null || acting.SchoolId == null)
+                throw new InvalidOperationException("You are not assigned to a department.");
+
+            var tempPassword = EmailUtility.GenerateTempPassword();
+            var officer = new User
+            {
+                UserName = normalized,
+                Email = normalized,
+                EmailConfirmed = true,
+                IsActive = 1,
+                SchoolId = acting.SchoolId,
+                DepartmentId = acting.DepartmentId,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var created = await _userManager.CreateAsync(officer, tempPassword);
+            if (!created.Succeeded)
+                throw new InvalidOperationException(
+                    $"Failed to create the officer: {string.Join("; ", created.Errors.Select(e => e.Description))}");
+
+            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, officer, Roles.Officer);
+
+            await _emailService.SendAccountCreatedEmailAsync(normalized, "officer", tempPassword);
+
+            return officer.Id;
         }
 
         public async Task<int> CreateOfficerAsync(int userId)
@@ -27,6 +71,14 @@ namespace SeamsApp.Services.Commands
 
             if (await _userManager.IsInRoleAsync(user, Roles.Officer))
                 return user.Id;
+
+            // Officers belong to the acting department admin's department.
+            var actingId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
+            var acting = await _userManager.FindByIdAsync(actingId.ToString());
+            if (acting?.DepartmentId is int departmentId)
+            {
+                user.DepartmentId = departmentId;
+            }
 
             // Single-role app: promoting replaces any existing role (e.g. student).
             await IdentityRoleUtility.ReplaceRoleAsync(_userManager, user, Roles.Officer);

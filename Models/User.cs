@@ -12,7 +12,11 @@ namespace SeamsApp.Models
         /// <summary>The school this account belongs to. Null only for the CEO.</summary>
         public int? SchoolId { get; set; }
 
+        /// <summary>Set for department admins and officers; null for everyone else.</summary>
+        public int? DepartmentId { get; set; }
+
         public virtual School? School { get; set; }
+        public virtual Department? Department { get; set; }
         public virtual Student? Student { get; set; }
     }
 }

@@ -83,6 +83,24 @@ namespace SeamsApp.Services.Commands
                 schoolId = request.SchoolId;
             }
 
+            // Department admins must be attached to one department of their school, and
+            // a department has exactly one admin.
+            int? departmentId = null;
+            if (normalizedRole == Roles.DepartmentAdmin)
+            {
+                if (request.DepartmentId is not > 0)
+                    throw new InvalidOperationException("DepartmentId is required for a department admin.");
+                var department = await _dbContext.Departments
+                    .FirstOrDefaultAsync(d => d.DepartmentId == request.DepartmentId);
+                if (department == null)
+                    throw new InvalidOperationException($"Department '{request.DepartmentId}' does not exist.");
+                if (department.SchoolId != schoolId)
+                    throw new InvalidOperationException("The department does not belong to the chosen school.");
+                if (await HasDepartmentAdminAsync(department.DepartmentId))
+                    throw new InvalidOperationException("This department already has an admin.");
+                departmentId = department.DepartmentId;
+            }
+
             var user = new User
             {
                 UserName = request.Email,
@@ -90,6 +108,7 @@ namespace SeamsApp.Services.Commands
                 EmailConfirmed = true,
                 IsActive = 1,
                 SchoolId = schoolId,
+                DepartmentId = departmentId,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
             };
@@ -175,7 +194,8 @@ namespace SeamsApp.Services.Commands
                 Email = user.Email,
                 IsActive = user.IsActive,
                 Role = roles.FirstOrDefault(),
-                SchoolId = user.SchoolId
+                SchoolId = user.SchoolId,
+                DepartmentId = user.DepartmentId
             };
         }
 
@@ -193,6 +213,12 @@ namespace SeamsApp.Services.Commands
             if (userId == null) return false;
             var user = await _userManager.FindByIdAsync(userId.Value.ToString());
             return user != null && await _userManager.IsInRoleAsync(user, role);
+        }
+
+        private async Task<bool> HasDepartmentAdminAsync(int departmentId)
+        {
+            var admins = await _userManager.GetUsersInRoleAsync(Roles.DepartmentAdmin);
+            return admins.Any(u => u.DepartmentId == departmentId);
         }
 
         private static string NormalizeRole(string role)

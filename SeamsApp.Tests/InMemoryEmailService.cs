@@ -30,13 +30,20 @@ public class InMemoryEmailService : IEmailService
         _sent.Add(new SentEmail(toEmail, SentEmailKind.SchoolAdminInvitation, acceptLink));
         return Task.CompletedTask;
     }
+
+    public Task SendAccountCreatedEmailAsync(string toEmail, string roleLabel, string tempPassword)
+    {
+        _sent.Add(new SentEmail(toEmail, SentEmailKind.AccountCreated, tempPassword));
+        return Task.CompletedTask;
+    }
 }
 
 public enum SentEmailKind
 {
     Otp,
     ApplicationApproved,
-    SchoolAdminInvitation
+    SchoolAdminInvitation,
+    AccountCreated
 }
 
 public sealed record SentEmail(string To, SentEmailKind Kind, string Payload);

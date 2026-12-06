@@ -137,6 +137,30 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         {
             await CreateSchoolAdminAsync(ceo, email, password);
         }
+        else if (role == SeamsApp.Utilities.Roles.DepartmentAdmin)
+        {
+            // A department admin only exists attached to a department, so stand one up:
+            // invite a school admin, have them create the department with this admin email,
+            // then log in with the emailed temporary password.
+            var schoolAdminEmail = $"sa-{Guid.NewGuid():N}@test.local";
+            await CreateSchoolAdminAsync(ceo, schoolAdminEmail, password);
+            var schoolAdmin = CreateSession();
+            (await schoolAdmin.LoginAsync(schoolAdminEmail, password)).EnsureSuccessStatusCode();
+
+            var department = await schoolAdmin.Client.PostAsJsonAsync("/api/department", new
+            {
+                name = $"Dept {Guid.NewGuid():N}",
+                adminEmail = email
+            });
+            department.EnsureSuccessStatusCode();
+
+            var tempPassword = Email.Sent
+                .Last(e => e.Kind == SentEmailKind.AccountCreated && e.To == email)
+                .Payload;
+            var departmentAdmin = CreateSession();
+            (await departmentAdmin.LoginAsync(email, tempPassword)).EnsureSuccessStatusCode();
+            return departmentAdmin;
+        }
         else
         {
             int? schoolId = role == SeamsApp.Utilities.Roles.Ceo ? null : await EnsureSchoolAsync();

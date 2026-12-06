@@ -81,6 +81,29 @@ namespace SeamsApp.Services.Commands
                     $"Failed to send invitation email: {response.Exception?.Message ?? "unknown error"}");
             }
         }
+
+        public async Task SendAccountCreatedEmailAsync(string toEmail, string roleLabel, string tempPassword)
+        {
+            var message = new EmailMessage
+            {
+                From = _config["Resend:FromEmail"]!,
+                Subject = "Your SEAMS account has been created",
+                HtmlBody = $"""
+                    <p>An account has been created for you on SEAMS as a <strong>{roleLabel}</strong>.</p>
+                    <p><strong>Email:</strong> {toEmail}<br/>
+                    <strong>Temporary password:</strong> {tempPassword}</p>
+                    <p>Please log in and change your password as soon as possible.</p>
+                    """
+            };
+            message.To.Add(toEmail);
+
+            var response = await _resend.EmailSendAsync(message);
+            if (!response.Success)
+            {
+                throw new InvalidOperationException(
+                    $"Failed to send account email: {response.Exception?.Message ?? "unknown error"}");
+            }
+        }
     }
 }
 

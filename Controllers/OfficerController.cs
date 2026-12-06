@@ -35,6 +35,26 @@ namespace SeamsApp.Controllers
             return Ok(newOfficer);
         }
 
+        /// <summary>Registers a brand-new officer account (temporary password emailed).</summary>
+        [HttpPost("accounts")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
+        [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<ActionResult<int>> CreateOfficerAccount([FromBody] CreateOfficerAccountRequest request)
+        {
+            if (!ModelState.IsValid)
+                return ValidationProblem(ModelState);
+
+            try
+            {
+                return Ok(await _officerService.CreateOfficerAccountAsync(request.Email));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { Error = ex.Message });
+            }
+        }
+
         [HttpPatch("{userId:int}")]
         [Authorize(Roles = Roles.DepartmentAdmin)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]

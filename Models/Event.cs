@@ -13,6 +13,11 @@ namespace SeamsApp.Models
         public string? TargetYearLevels { get; set; }
         public int Status { get; set; }
         public int CreatedBy { get; set; }
+
+        /// <summary>The department that owns (and stages) this event.</summary>
+        public int? DepartmentId { get; set; }
+        public virtual Department? Department { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
         public virtual ICollection<Attendance> Attendances { get; set; } = new List<Attendance>();

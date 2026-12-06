@@ -12,6 +12,9 @@ namespace SeamsApp.DTOs.User
 
         /// <summary>The school the account belongs to; null only for the ceo.</summary>
         public int? SchoolId { get; set; }
+
+        /// <summary>The department for department admins and officers; null otherwise.</summary>
+        public int? DepartmentId { get; set; }
     }
 }
 
