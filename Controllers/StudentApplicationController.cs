@@ -49,7 +49,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPatch("approve-application/{studentApplicationId:int}")]
-        [Authorize(Roles = Roles.Headmaster)]
+        [Authorize(Roles = "headmaster,school_admin")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -70,7 +70,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPatch("reject-application/{studentApplicationId:int}")]
-        [Authorize(Roles = Roles.Headmaster)]
+        [Authorize(Roles = "headmaster,school_admin")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -91,7 +91,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet("all-applications")]
-        [Authorize(Roles = Roles.Headmaster)]
+        [Authorize(Roles = "headmaster,school_admin")]
         [ProducesResponseType(typeof(StudentApplicationResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -108,7 +108,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpGet("approved-applications")]
-        [Authorize(Roles = Roles.Headmaster)]
+        [Authorize(Roles = "headmaster,school_admin")]
         [ProducesResponseType(typeof(StudentApplicationResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -124,7 +124,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpGet("rejected-applications")]
-        [Authorize(Roles = Roles.Headmaster)]
+        [Authorize(Roles = "headmaster,school_admin")]
         [ProducesResponseType(typeof(StudentApplicationResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -140,7 +140,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet("pending-applications")]
-        [Authorize(Roles = Roles.Headmaster)]
+        [Authorize(Roles = "headmaster,school_admin")]
         [ProducesResponseType(typeof(StudentApplicationResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]

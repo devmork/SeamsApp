@@ -21,7 +21,7 @@ namespace SeamsApp.Controllers
 
         [HttpGet]
         [OutputCache]
-        [Authorize(Roles = "president,officer")]
+        [Authorize(Roles = "president,department_admin,officer")]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -48,7 +48,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet("{eventId}")]
-        [Authorize(Roles = "president")]
+        [Authorize(Roles = "president,department_admin")]
         [OutputCache]
         [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -66,7 +66,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpPost]
-        [Authorize(Roles = Roles.President)]
+        [Authorize(Roles = "president,department_admin")]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -81,7 +81,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPut("{eventId:int}")]
-        [Authorize(Roles = Roles.President)]
+        [Authorize(Roles = "president,department_admin")]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -98,7 +98,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpDelete("{eventId:int}")]
-        [Authorize(Roles = Roles.President)]
+        [Authorize(Roles = "president,department_admin")]
         [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]

@@ -53,15 +53,17 @@ namespace SeamsApp.Services.Commands
             if (!await _roleManager.RoleExistsAsync(normalizedRole))
                 throw new InvalidOperationException($"Role '{normalizedRole}' does not exist.");
 
-            // Headmasters may only create president accounts; ceo can create any role.
+            // School admins (headmasters) may only create department admin (president) accounts; ceo can create any role.
             var httpContext = _httpContextAccessor.HttpContext;
             var isCeo = httpContext?.User?.IsInRole(Roles.Ceo) == true;
             if (!isCeo)
             {
-                if (httpContext?.User?.IsInRole(Roles.Headmaster) != true)
+                var isSchoolAdmin = httpContext?.User?.IsInRole(Roles.Headmaster) == true
+                    || httpContext?.User?.IsInRole(Roles.SchoolAdmin) == true;
+                if (!isSchoolAdmin)
                     throw new InvalidOperationException("You are not allowed to create users.");
-                if (normalizedRole != Roles.President)
-                    throw new InvalidOperationException("Headmasters can only create president accounts.");
+                if (normalizedRole != Roles.President && normalizedRole != Roles.DepartmentAdmin)
+                    throw new InvalidOperationException("School admins can only create department admin accounts.");
             }
 
             if (await _userManager.FindByEmailAsync(request.Email) != null)
@@ -96,15 +98,17 @@ namespace SeamsApp.Services.Commands
             if (!await _roleManager.RoleExistsAsync(normalizedRole))
                 throw new InvalidOperationException($"Role '{normalizedRole}' does not exist.");
 
-            // Headmasters may only assign the president role; ceo can assign any role.
+            // School admins (headmasters) may only assign the department admin (president) role; ceo can assign any role.
             var httpContext = _httpContextAccessor.HttpContext;
             var isCeo = httpContext?.User?.IsInRole(Roles.Ceo) == true;
             if (!isCeo)
             {
-                if (httpContext?.User?.IsInRole(Roles.Headmaster) != true)
+                var isSchoolAdmin = httpContext?.User?.IsInRole(Roles.Headmaster) == true
+                    || httpContext?.User?.IsInRole(Roles.SchoolAdmin) == true;
+                if (!isSchoolAdmin)
                     throw new InvalidOperationException("You are not allowed to assign roles.");
-                if (normalizedRole != Roles.President)
-                    throw new InvalidOperationException("Headmasters can only assign the president role.");
+                if (normalizedRole != Roles.President && normalizedRole != Roles.DepartmentAdmin)
+                    throw new InvalidOperationException("School admins can only assign the department admin role.");
             }
 
             var user = await _userManager.FindByIdAsync(userId.ToString());
