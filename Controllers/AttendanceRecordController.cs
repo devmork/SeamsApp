@@ -22,7 +22,7 @@ namespace SeamsApp.Controllers
             _attendanceQrService = attendanceQrService;
         }
 
-        [Authorize(Roles = "president,department_admin,officer")]
+        [Authorize(Roles = "department_admin,officer")]
         [HttpGet]
         [ProducesResponseType(typeof(IEnumerable<AttendanceRecordResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -32,7 +32,7 @@ namespace SeamsApp.Controllers
             return Ok(records);
         }
 
-        [Authorize(Roles = "ceo,school_admin,headmaster,department_admin,president,officer,student")]
+        [Authorize(Roles = "ceo,school_admin,department_admin,officer,student")]
         [HttpGet("{recordId:int}")]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -47,7 +47,7 @@ namespace SeamsApp.Controllers
             return Ok(record);
         }
 
-        [Authorize(Roles = "president,department_admin,officer")]
+        [Authorize(Roles = "department_admin,officer")]
         [HttpGet("attendance/{attendanceId:int}")]
         [ProducesResponseType(typeof(IEnumerable<AttendanceRecordResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -62,7 +62,7 @@ namespace SeamsApp.Controllers
             return Ok(records);
         }
 
-        [Authorize(Roles = "president,department_admin,officer")]
+        [Authorize(Roles = "department_admin,officer")]
         [HttpPost]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -77,7 +77,7 @@ namespace SeamsApp.Controllers
             return Ok(newRecord);
         }
 
-        [Authorize(Roles = "president,department_admin,officer")]
+        [Authorize(Roles = "department_admin,officer")]
         [HttpPut("{recordId:int}")]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -92,7 +92,7 @@ namespace SeamsApp.Controllers
             return Ok(record);
         }
 
-        [Authorize(Roles = "president,department_admin")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
         [HttpDelete("{recordId:int}")]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]

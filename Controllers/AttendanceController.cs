@@ -24,7 +24,7 @@ namespace SeamsApp.Controllers
             _attendanceQrService = attendanceQrService;
         }
 
-        [Authorize(Roles = "ceo,school_admin,headmaster,department_admin,president,officer,student")]
+        [Authorize(Roles = "ceo,school_admin,department_admin,officer,student")]
         [HttpGet]
         [ProducesResponseType(typeof(AttendanceResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -39,7 +39,7 @@ namespace SeamsApp.Controllers
             return Ok(attendances);
         }
 
-        [Authorize(Roles = "ceo,school_admin,president,department_admin")]
+        [Authorize(Roles = "ceo,school_admin,department_admin")]
         [HttpGet("{attendanceId:int}")]
         [ProducesResponseType(typeof(AttendanceResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -54,7 +54,7 @@ namespace SeamsApp.Controllers
             return Ok(attendance);
         }
 
-        [Authorize(Roles = "president,department_admin,officer")]
+        [Authorize(Roles = "department_admin,officer")]
         [HttpGet("{attendanceId:int}/qr")]
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [ProducesResponseType(typeof(AttendanceQrResponse), StatusCodes.Status200OK)]
@@ -73,7 +73,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpGet("event/{eventId}")]
-        [Authorize(Roles = "ceo,school_admin,president,department_admin")]
+        [Authorize(Roles = "ceo,school_admin,department_admin")]
         [ProducesResponseType(typeof(IEnumerable<AttendanceResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -104,7 +104,7 @@ namespace SeamsApp.Controllers
         }
 
 
-        [Authorize(Roles = "president,department_admin")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
         [HttpPost("{eventId:int}")]
         [ProducesResponseType(typeof(int), 201)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -120,7 +120,7 @@ namespace SeamsApp.Controllers
             return Ok(newAttendance);
         }
 
-        [Authorize(Roles = "president,department_admin")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
         [HttpPut("{attendanceId:int}")]
         [ProducesResponseType(typeof(AttendanceRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -136,7 +136,7 @@ namespace SeamsApp.Controllers
             return Ok(attendance);
         }
 
-        [Authorize(Roles = "president,department_admin")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
         [HttpDelete("{attendanceId:int}")]
         [ProducesResponseType(typeof(AttendanceResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]

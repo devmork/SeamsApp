@@ -21,7 +21,7 @@ namespace SeamsApp.Controllers
 
         [HttpGet]
         [OutputCache]
-        [Authorize(Roles = "president,department_admin,officer")]
+        [Authorize(Roles = "department_admin,officer")]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -48,7 +48,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet("{eventId}")]
-        [Authorize(Roles = "president,department_admin")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
         [OutputCache]
         [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -66,7 +66,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpPost]
-        [Authorize(Roles = "president,department_admin")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -81,7 +81,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPut("{eventId:int}")]
-        [Authorize(Roles = "president,department_admin")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -98,7 +98,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpDelete("{eventId:int}")]
-        [Authorize(Roles = "president,department_admin")]
+        [Authorize(Roles = Roles.DepartmentAdmin)]
         [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
