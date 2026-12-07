@@ -59,7 +59,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPost("{userId:int}/roles")]
-        [Authorize(Roles = "ceo,school_admin")]
+        [Authorize(Roles = Roles.Ceo)]
         [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -101,7 +101,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpDelete("{userId:int}/roles/{role}")]
-        [Authorize(Roles = "ceo,school_admin")]
+        [Authorize(Roles = Roles.Ceo)]
         [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]

@@ -32,7 +32,7 @@ namespace SeamsApp.Controllers
             return Ok(records);
         }
 
-        [Authorize(Roles = "school_admin,department_admin,officer,student")]
+        [Authorize(Roles = "department_admin,officer,student")]
         [HttpGet("{recordId:int}")]
         [ProducesResponseType(typeof(AttendanceRecordResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]

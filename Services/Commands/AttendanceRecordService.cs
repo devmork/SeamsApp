@@ -108,6 +108,17 @@ namespace SeamsApp.Services.Commands
 
         public async Task<AttendanceRecordResponse> GetAttendanceRecordByIdAsync(int recordId)
         {
+            var departmentId = await GetCallerDepartmentIdAsync();
+            if (departmentId != null)
+            {
+                var attendanceId = await _dbContext.AttendanceRecords
+                    .Where(r => r.RecordID == recordId)
+                    .Select(r => r.AttendanceID)
+                    .FirstOrDefaultAsync();
+                if (await GetSessionDepartmentIdAsync(attendanceId) != departmentId)
+                    return null!;
+            }
+
             var record = await BuildResponseQuery()
                 .FirstOrDefaultAsync(r => r.RecordID == recordId);
 

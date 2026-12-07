@@ -25,6 +25,8 @@ namespace SeamsApp.DTOs.School
         public string Name { get; set; } = string.Empty;
         public List<string> EmailDomains { get; set; } = new();
         public int Active { get; set; }
+        /// <summary>The school admin's email: the accepted admin account, else the pending invitation.</summary>
+        public string? AdminEmail { get; set; }
         public string SubscriptionStatus { get; set; } = string.Empty;
         public DateTime? StatusChangedAt { get; set; }
     }

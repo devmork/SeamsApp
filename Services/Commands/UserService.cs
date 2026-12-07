@@ -64,6 +64,10 @@ namespace SeamsApp.Services.Commands
             if (!await _roleManager.RoleExistsAsync(normalizedRole))
                 throw new InvalidOperationException($"Role '{normalizedRole}' does not exist.");
 
+            // The ceo seat is fixed: one seeded account, never created or assigned.
+            if (normalizedRole == Roles.Ceo)
+                throw new InvalidOperationException("The ceo seat is fixed and cannot be assigned.");
+
             // School admins are born only by accepting an invitation.
             if (normalizedRole == Roles.SchoolAdmin)
                 throw new InvalidOperationException(
@@ -143,6 +147,10 @@ namespace SeamsApp.Services.Commands
             if (!await _roleManager.RoleExistsAsync(normalizedRole))
                 throw new InvalidOperationException($"Role '{normalizedRole}' does not exist.");
 
+            // The ceo seat is fixed: one seeded account, never created or assigned.
+            if (normalizedRole == Roles.Ceo)
+                throw new InvalidOperationException("The ceo seat is fixed and cannot be assigned.");
+
             // School admins are born only by accepting an invitation.
             if (normalizedRole == Roles.SchoolAdmin)
                 throw new InvalidOperationException(
@@ -177,12 +185,9 @@ namespace SeamsApp.Services.Commands
             if (!await _userManager.IsInRoleAsync(user, normalizedRole))
                 return await ToResponseAsync(user);
 
+            // The ceo seat is fixed and never removable.
             if (normalizedRole == Roles.Ceo)
-            {
-                var ceos = await _userManager.GetUsersInRoleAsync(Roles.Ceo);
-                if (ceos.Count <= 1)
-                    throw new InvalidOperationException("Cannot remove the last ceo.");
-            }
+                throw new InvalidOperationException("The ceo seat is fixed and cannot be removed.");
 
             var result = await _userManager.RemoveFromRoleAsync(user, normalizedRole);
             if (!result.Succeeded)

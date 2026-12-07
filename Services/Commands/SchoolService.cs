@@ -3,6 +3,7 @@ using SeamsApp.Data;
 using SeamsApp.DTOs.School;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
+using SeamsApp.Utilities;
 
 namespace SeamsApp.Services.Commands
 {
@@ -25,7 +26,10 @@ namespace SeamsApp.Services.Commands
                 .OrderBy(s => s.Name)
                 .ToListAsync();
 
-            return schools.Select(ToResponse);
+            var responses = new List<SchoolResponse>(schools.Count);
+            foreach (var school in schools)
+                responses.Add(await ToResponseAsync(school));
+            return responses;
         }
 
         public async Task<SchoolResponse> RegisterAsync(RegisterSchoolRequest request)
@@ -79,7 +83,7 @@ namespace SeamsApp.Services.Commands
                 throw;
             }
 
-            return ToResponse(school);
+            return await ToResponseAsync(school);
         }
 
         public async Task<SchoolResponse?> UpdateSubscriptionAsync(int schoolId, string status)
@@ -106,7 +110,7 @@ namespace SeamsApp.Services.Commands
             school.UpdatedAt = DateTime.UtcNow;
             await _dbContext.SaveChangesAsync();
 
-            return ToResponse(school);
+            return await ToResponseAsync(school);
         }
 
         public async Task<SchoolResponse?> SetActiveAsync(int schoolId, int active)
@@ -121,17 +125,35 @@ namespace SeamsApp.Services.Commands
             school.UpdatedAt = DateTime.UtcNow;
             await _dbContext.SaveChangesAsync();
 
-            return ToResponse(school);
+            return await ToResponseAsync(school);
         }
 
-        private static SchoolResponse ToResponse(School school) => new()
+        private async Task<SchoolResponse> ToResponseAsync(School school) => new()
         {
             SchoolId = school.SchoolId,
             Name = school.Name,
             EmailDomains = school.EmailDomains.Select(d => d.Domain).OrderBy(d => d).ToList(),
             Active = school.Active,
+            AdminEmail = await GetAdminEmailAsync(school.SchoolId),
             SubscriptionStatus = school.Subscription?.Status ?? string.Empty,
             StatusChangedAt = school.Subscription?.StatusChangedAt
         };
+
+        /// <summary>The accepted school admin's email, falling back to a pending invitation.</summary>
+        private async Task<string?> GetAdminEmailAsync(int schoolId)
+        {
+            var adminEmail = await (from u in _dbContext.Users
+                                    join ur in _dbContext.UserRoles on u.Id equals ur.UserId
+                                    join r in _dbContext.Roles on ur.RoleId equals r.Id
+                                    where u.SchoolId == schoolId && r.Name == Roles.SchoolAdmin
+                                    select u.Email).FirstOrDefaultAsync();
+            if (adminEmail != null) return adminEmail;
+
+            return await _dbContext.SchoolAdminInvitations
+                .Where(i => i.SchoolId == schoolId && i.AcceptedAt == null)
+                .OrderByDescending(i => i.CreatedAt)
+                .Select(i => i.Email)
+                .FirstOrDefaultAsync();
+        }
     }
 }

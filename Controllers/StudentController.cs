@@ -23,7 +23,7 @@ namespace SeamsApp.Controllers
 
         [HttpGet]
         [Authorize(Roles = "school_admin")]
-        [OutputCache(Duration = 30)]
+        [OutputCache(PolicyName = "PerUser")]
         public async Task<ActionResult<IEnumerable<StudentResponse>>> GetAllActiveStudents()
         {
             var students = await _studentService.GetAllActiveStudentAsync();

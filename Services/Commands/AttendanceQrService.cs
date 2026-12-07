@@ -14,15 +14,18 @@ namespace SeamsApp.Services.Commands
         private readonly SeamsDbContext _dbContext;
         private readonly IConfiguration _configuration;
         private readonly IAttendanceRecordService _attendanceRecordService;
+        private readonly IHttpContextAccessor httpContextAccessor;
 
         public AttendanceQrService(
             SeamsDbContext dbContext,
             IConfiguration configuration,
-            IAttendanceRecordService attendanceRecordService)
+            IAttendanceRecordService attendanceRecordService,
+            IHttpContextAccessor httpContextAccessor)
         {
             _dbContext = dbContext;
             _configuration = configuration;
             _attendanceRecordService = attendanceRecordService;
+            this.httpContextAccessor = httpContextAccessor;
         }
 
         public async Task<AttendanceQrResponse?> GenerateSessionQrAsync(int attendanceId)
@@ -32,6 +35,15 @@ namespace SeamsApp.Services.Commands
                 .FirstOrDefaultAsync(a => a.AttendanceId == attendanceId && a.Status == 1);
 
             if (attendance == null || attendance.Event == null || attendance.Event.Status != 1)
+                return null;
+
+            // Department staff can only display their own department's sessions.
+            var callerId = ClaimsUtility.GetUserIdFromClaims(httpContextAccessor.HttpContext!);
+            var caller = await _dbContext.Users
+                .Where(u => u.Id == callerId)
+                .Select(u => new { u.DepartmentId })
+                .FirstOrDefaultAsync();
+            if (caller?.DepartmentId != null && attendance.Event.DepartmentId != caller.DepartmentId)
                 return null;
 
             var secret = GetSigningKey();
@@ -100,7 +112,9 @@ namespace SeamsApp.Services.Commands
                     .Select(d => (int?)d.SchoolId)
                     .FirstOrDefaultAsync();
 
-            if (studentSchoolId != null && sessionSchoolId != null && sessionSchoolId != studentSchoolId)
+            // A school-bound student may only scan sessions staged by their own school;
+            // a session with no staging department is refused rather than left open.
+            if (studentSchoolId != null && sessionSchoolId != studentSchoolId)
                 throw new InvalidOperationException("This session belongs to another school.");
 
             if (!EventUtility.AppliesToYearLevel(attendance.Event, student.YearLevel?.Trim()))

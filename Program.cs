@@ -40,6 +40,12 @@ builder.Services.Scan(scan => scan
 builder.Services.AddOutputCache(options =>
 {
     options.DefaultExpirationTimeSpan = TimeSpan.FromSeconds(15);
+
+    // Caller-scoped endpoints (department/school filters) must never share a cached
+    // response between users: the auth cookie is part of the cache key.
+    options.AddPolicy("PerUser", policy => policy
+        .Expire(TimeSpan.FromSeconds(15))
+        .SetVaryByHeader("Cookie"));
 });
 
 builder.Services.AddCors(options =>
