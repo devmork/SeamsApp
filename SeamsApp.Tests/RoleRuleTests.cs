@@ -12,8 +12,6 @@ namespace SeamsApp.Tests;
 /// </summary>
 public class RoleRuleTests
 {
-    private const string Password = "Test-User123!";
-
     private static async Task<SeamsWebApplicationFactory> NewAppAsync()
     {
         var factory = new SeamsWebApplicationFactory();
@@ -49,18 +47,19 @@ public class RoleRuleTests
         var createSuperAdmin = await superAdmin.Client.PostAsJsonAsync("/api/user", new
         {
             email = $"super-admin2-{Guid.NewGuid():N}@test.local",
-            password = Password,
+            password = "Test-User123!",
             role = Roles.SuperAdmin
         });
-        Assert.Equal(HttpStatusCode.Conflict, createSuperAdmin.StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, createSuperAdmin.StatusCode);
 
-        var departmentOfficer = await superAdmin.Client.PostAsJsonAsync("/api/user", new
-        {
-            email = $"off-{Guid.NewGuid():N}@test.local",
-            password = Password,
-            role = Roles.DepartmentOfficer
-        });
-        var departmentOfficerId = (await departmentOfficer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        // An ordinary officer account, arrived through the invitation door.
+        var (departmentAdmin, _) = await CreateDepartmentAdminAsync(
+            app, superAdmin, $"D-{Guid.NewGuid():N}");
+        var officerEmail = $"off-{Guid.NewGuid():N}@test.local";
+        var invite = await departmentAdmin.Client.PostAsJsonAsync(
+            "/api/officer/accounts", new { email = officerEmail });
+        invite.EnsureSuccessStatusCode();
+        var departmentOfficerId = await invite.Content.ReadFromJsonAsync<int>();
 
         var assignSuperAdmin = await superAdmin.Client.PostAsJsonAsync($"/api/user/{departmentOfficerId}/roles", new { role = Roles.SuperAdmin });
         Assert.Equal(HttpStatusCode.Conflict, assignSuperAdmin.StatusCode);
@@ -82,13 +81,11 @@ public class RoleRuleTests
         var (departmentAdmin, _) = await CreateDepartmentAdminAsync(
             app, superAdmin, $"D-{Guid.NewGuid():N}");
 
-        var target = await superAdmin.Client.PostAsJsonAsync("/api/user", new
-        {
-            email = $"t-{Guid.NewGuid():N}@test.local",
-            password = Password,
-            role = Roles.DepartmentOfficer
-        });
-        var targetId = (await target.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var targetEmail = $"t-{Guid.NewGuid():N}@test.local";
+        var invite = await departmentAdmin.Client.PostAsJsonAsync(
+            "/api/officer/accounts", new { email = targetEmail });
+        invite.EnsureSuccessStatusCode();
+        var targetId = await invite.Content.ReadFromJsonAsync<int>();
 
         // A department admin holds no role-change power; only the super admin does.
         var assign = await departmentAdmin.Client.PostAsJsonAsync(

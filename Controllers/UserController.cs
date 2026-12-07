@@ -37,26 +37,9 @@ namespace SeamsApp.Controllers
             return user == null ? NotFound() : Ok(user);
         }
 
-        [HttpPost]
-        [Authorize(Roles = Roles.SuperAdmin)]
-        [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status400BadRequest)]
-        [ProducesResponseType(StatusCodes.Status409Conflict)]
-        public async Task<ActionResult<UserResponse>> CreateUser([FromBody] CreateUserRequest request)
-        {
-            if (!ModelState.IsValid)
-                return ValidationProblem(ModelState);
-
-            try
-            {
-                var user = await _userService.CreateUserAsync(request);
-                return user == null ? BadRequest() : Ok(user);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Conflict(new { Error = ex.Message });
-            }
-        }
+        // No generic creation endpoint: each role has exactly one creation door
+        // (seeded super admin, department registration, officer invitation,
+        // approved student application), so POST /api/user intentionally does not exist.
 
         [HttpPost("{userId:int}/roles")]
         [Authorize(Roles = Roles.SuperAdmin)]

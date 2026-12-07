@@ -105,20 +105,26 @@ public class DepartmentTests
     }
 
     [Fact]
-    public async Task A_department_cannot_have_a_second_admin()
+    public async Task The_alternate_department_admin_creation_path_is_gone()
     {
         using var app = await NewAppAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var (departmentId, _) = await CreateDepartmentAsync(superAdmin);
 
+        // Department admins are born only atomically with a department registration:
+        // the generic user-creation endpoint that used to mint a second admin for an
+        // existing department no longer exists, and no account is created.
+        var secondEmail = $"second-{Guid.NewGuid():N}@test.local";
         var second = await superAdmin.Client.PostAsJsonAsync("/api/user", new
         {
-            email = $"second-{Guid.NewGuid():N}@test.local",
+            email = secondEmail,
             password = Password,
             role = Roles.DepartmentAdmin,
             departmentId
         });
-        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, second.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await app.CreateSession().LoginAsync(secondEmail, Password)).StatusCode);
     }
 
     [Fact]

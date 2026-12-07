@@ -15,8 +15,6 @@ namespace SeamsApp.Tests;
 /// </summary>
 public class OfficerTests
 {
-    private const string Password = "Test-User123!";
-
     private static async Task<SeamsWebApplicationFactory> NewAppAsync()
     {
         var factory = new SeamsWebApplicationFactory();
@@ -61,6 +59,38 @@ public class OfficerTests
             "/api/officer/accounts", new { email = officerEmail });
         invite.EnsureSuccessStatusCode();
         return await invite.Content.ReadFromJsonAsync<int>();
+    }
+
+    /// <summary>Creates a real student account with the given email through signup → OTP → approval.</summary>
+    private static async Task<string> CreateStudentAccountAsync(
+        SeamsWebApplicationFactory app, ApiSession superAdmin, string email)
+    {
+        var digits = string.Concat(Guid.NewGuid().ToString("N").Where(char.IsDigit));
+        var signup = await app.CreateSession().PostAsJsonAsync("/api/student-application/signup", new
+        {
+            firstName = "Test",
+            lastName = "Student",
+            email,
+            schoolStudentId = $"{digits[..4]}-{digits.Substring(4, 4)}",
+            yearLevel = "1",
+            course = "BSIT"
+        });
+        signup.EnsureSuccessStatusCode();
+
+        var otp = app.Email.Sent.Last(e => e.Kind == SentEmailKind.Otp && e.To == email).Payload;
+        (await app.CreateSession().PostAsJsonAsync("/api/auth/verify-email",
+            new { email, code = otp })).EnsureSuccessStatusCode();
+
+        var pending = await superAdmin.GetAsync("/api/student-application/pending-applications");
+        var applicationId = (await pending.Content.ReadFromJsonAsync<JsonElement>())
+            .EnumerateArray().Single(a => a.GetProperty("email").GetString() == email)
+            .GetProperty("applicationId").GetInt32();
+        (await superAdmin.Client.PatchAsync(
+            $"/api/student-application/approve-application/{applicationId}", null))
+            .EnsureSuccessStatusCode();
+
+        return app.Email.Sent
+            .Last(e => e.Kind == SentEmailKind.ApplicationApproved && e.To == email).Payload;
     }
 
     private static async Task<List<JsonElement>> UsersAsync(ApiSession superAdmin)
@@ -133,14 +163,9 @@ public class OfficerTests
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"Col-{Guid.NewGuid():N}");
 
-        // An existing student account...
+        // An existing student account (arrived through the approved-application door)...
         var studentEmail = $"stu-{Guid.NewGuid():N}@test.local";
-        (await superAdmin.Client.PostAsJsonAsync("/api/user", new
-        {
-            email = studentEmail,
-            password = Password,
-            role = Roles.Student
-        })).EnsureSuccessStatusCode();
+        await CreateStudentAccountAsync(app, superAdmin, studentEmail);
 
         // ...cannot be invited as an officer: the collision is refused...
         var refused = await world.DepartmentAdmin.Client.PostAsJsonAsync(
@@ -163,12 +188,7 @@ public class OfficerTests
 
         // A student-role account the promote endpoint used to convert.
         var studentEmail = $"stu-{Guid.NewGuid():N}@test.local";
-        (await superAdmin.Client.PostAsJsonAsync("/api/user", new
-        {
-            email = studentEmail,
-            password = Password,
-            role = Roles.Student
-        })).EnsureSuccessStatusCode();
+        await CreateStudentAccountAsync(app, superAdmin, studentEmail);
         var studentUser = await UserByEmailAsync(superAdmin, studentEmail);
         Assert.NotNull(studentUser);
         var studentId = studentUser.Value.GetProperty("id").GetInt32();
@@ -290,12 +310,7 @@ public class OfficerTests
 
         // A student account is not removable through the officer door, even by the super admin.
         var studentEmail = $"stu-{Guid.NewGuid():N}@test.local";
-        (await superAdmin.Client.PostAsJsonAsync("/api/user", new
-        {
-            email = studentEmail,
-            password = Password,
-            role = Roles.Student
-        })).EnsureSuccessStatusCode();
+        var studentPassword = await CreateStudentAccountAsync(app, superAdmin, studentEmail);
         var studentUser = await UserByEmailAsync(superAdmin, studentEmail);
         Assert.NotNull(studentUser);
         var studentId = studentUser.Value.GetProperty("id").GetInt32();
@@ -316,7 +331,7 @@ public class OfficerTests
             (await officer.Client.DeleteAsync($"/api/officer/{officerId}")).StatusCode);
 
         var student = app.CreateSession();
-        (await student.LoginAsync(studentEmail, Password)).EnsureSuccessStatusCode();
+        (await student.LoginAsync(studentEmail, studentPassword)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Forbidden,
             (await student.Client.DeleteAsync($"/api/officer/{officerId}")).StatusCode);
 

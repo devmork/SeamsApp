@@ -12,13 +12,30 @@ namespace SeamsApp.Tests;
 /// </summary>
 public class AccountStatusTests
 {
-    private const string Password = "Test-User123!";
-
     private static async Task<SeamsWebApplicationFactory> NewAppAsync()
     {
         var factory = new SeamsWebApplicationFactory();
         await factory.InitializeAsync();
         return factory;
+    }
+
+    private static async Task<(ApiSession Session, int DepartmentId)> CreateDepartmentAdminAsync(
+        SeamsWebApplicationFactory app, ApiSession superAdmin, string departmentName)
+    {
+        var email = $"da-{Guid.NewGuid():N}@test.local";
+        var response = await superAdmin.Client.PostAsJsonAsync("/api/department", new
+        {
+            name = departmentName,
+            adminEmail = email
+        });
+        response.EnsureSuccessStatusCode();
+        var departmentId = (await response.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("departmentId").GetInt32();
+
+        var temp = app.Email.Sent.Last(e => e.Kind == SentEmailKind.AccountCreated && e.To == email).Payload;
+        var session = app.CreateSession();
+        (await session.LoginAsync(email, temp)).EnsureSuccessStatusCode();
+        return (session, departmentId);
     }
 
     [Fact]
@@ -27,15 +44,16 @@ public class AccountStatusTests
         using var app = await NewAppAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
+        // The officer arrives through the invitation door (department admin invite).
+        var (departmentAdmin, _) = await CreateDepartmentAdminAsync(
+            app, superAdmin, $"D-{Guid.NewGuid():N}");
         var officerEmail = $"off-{Guid.NewGuid():N}@test.local";
-        var create = await superAdmin.Client.PostAsJsonAsync("/api/user", new
-        {
-            email = officerEmail,
-            password = Password,
-            role = Roles.DepartmentOfficer
-        });
-        create.EnsureSuccessStatusCode();
-        var officerId = (await create.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var invite = await departmentAdmin.Client.PostAsJsonAsync(
+            "/api/officer/accounts", new { email = officerEmail });
+        invite.EnsureSuccessStatusCode();
+        var officerId = await invite.Content.ReadFromJsonAsync<int>();
+        var officerPassword = app.Email.Sent
+            .Last(e => e.Kind == SentEmailKind.AccountCreated && e.To == officerEmail).Payload;
 
         var deactivate = await superAdmin.Client.PatchAsJsonAsync(
             $"/api/user/{officerId}/status", new { active = 0 });
@@ -43,14 +61,14 @@ public class AccountStatusTests
 
         var refused = app.CreateSession();
         Assert.Equal(HttpStatusCode.Unauthorized,
-            (await refused.LoginAsync(officerEmail, Password)).StatusCode);
+            (await refused.LoginAsync(officerEmail, officerPassword)).StatusCode);
 
         var reactivate = await superAdmin.Client.PatchAsJsonAsync(
             $"/api/user/{officerId}/status", new { active = 1 });
         Assert.Equal(HttpStatusCode.OK, reactivate.StatusCode);
         var restored = app.CreateSession();
         Assert.Equal(HttpStatusCode.OK,
-            (await restored.LoginAsync(officerEmail, Password)).StatusCode);
+            (await restored.LoginAsync(officerEmail, officerPassword)).StatusCode);
     }
 
     [Fact]

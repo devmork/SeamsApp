@@ -102,10 +102,12 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>
-    /// Creates a brand-new account with the given role and logs in as it. The super
-    /// admin is the seeded account itself; a department admin only exists attached to
-    /// a department, so one is stood up through department registration; every other
-    /// role goes through the super admin's user-creation endpoint. Uses a unique email per call.
+    /// Creates a brand-new account with the given role through that role's single
+    /// creation door and logs in as it. The super admin is the seeded account
+    /// itself; a department admin only exists attached to a department, so one is
+    /// stood up through department registration; a department officer is invited
+    /// by a department admin; a student arrives via signup → OTP → approval.
+    /// Uses a unique email per call.
     /// </summary>
     public async Task<ApiSession> LoginAsRoleAsync(string role)
     {
@@ -113,7 +115,6 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
             return await LoginAsSuperAdminAsync();
 
         var email = $"{role}-{Guid.NewGuid():N}@test.local";
-        const string password = "Test-User123!";
 
         if (role == SeamsApp.Utilities.Roles.DepartmentAdmin)
         {
@@ -135,17 +136,70 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
             (await departmentAdmin.LoginAsync(email, tempPassword)).EnsureSuccessStatusCode();
             return departmentAdmin;
         }
-        else
+
+        if (role == SeamsApp.Utilities.Roles.DepartmentOfficer)
         {
+            // A department admin invites the officer account by email.
             var superAdmin = await LoginAsSuperAdminAsync();
-            var create = await superAdmin.Client.PostAsJsonAsync("/api/user", new { email, password, role });
-            create.EnsureSuccessStatusCode();
+            var adminEmail = $"da-{Guid.NewGuid():N}@test.local";
+            var department = await superAdmin.Client.PostAsJsonAsync("/api/department", new
+            {
+                name = $"Dept {Guid.NewGuid():N}",
+                adminEmail
+            });
+            department.EnsureSuccessStatusCode();
+
+            var adminTemp = Email.Sent
+                .Last(e => e.Kind == SentEmailKind.AccountCreated && e.To == adminEmail)
+                .Payload;
+            var departmentAdmin = CreateSession();
+            (await departmentAdmin.LoginAsync(adminEmail, adminTemp)).EnsureSuccessStatusCode();
+
+            var invite = await departmentAdmin.Client.PostAsJsonAsync(
+                "/api/officer/accounts", new { email });
+            invite.EnsureSuccessStatusCode();
+
+            var tempPassword = Email.Sent
+                .Last(e => e.Kind == SentEmailKind.AccountCreated && e.To == email)
+                .Payload;
+            var officer = CreateSession();
+            (await officer.LoginAsync(email, tempPassword)).EnsureSuccessStatusCode();
+            return officer;
         }
 
-        var session = CreateSession();
-        var login = await session.LoginAsync(email, password);
-        login.EnsureSuccessStatusCode();
-        return session;
+        // Student: signup with any email domain, OTP verification, then the
+        // super admin approves the pending application.
+        var approvingSuperAdmin = await LoginAsSuperAdminAsync();
+        var digits = string.Concat(Guid.NewGuid().ToString("N").Where(char.IsDigit));
+        var signup = await CreateSession().PostAsJsonAsync("/api/student-application/signup", new
+        {
+            firstName = "Test",
+            lastName = "Student",
+            email,
+            schoolStudentId = $"{digits[..4]}-{digits.Substring(4, 4)}",
+            yearLevel = "1",
+            course = "BSIT"
+        });
+        signup.EnsureSuccessStatusCode();
+
+        var otp = Email.Sent.Last(e => e.Kind == SentEmailKind.Otp && e.To == email).Payload;
+        (await CreateSession().PostAsJsonAsync("/api/auth/verify-email",
+            new { email, code = otp })).EnsureSuccessStatusCode();
+
+        var pending = await approvingSuperAdmin.GetAsync("/api/student-application/pending-applications");
+        var applicationId = (await pending.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>())
+            .EnumerateArray().Single(a => a.GetProperty("email").GetString() == email)
+            .GetProperty("applicationId").GetInt32();
+        (await approvingSuperAdmin.Client.PatchAsync(
+            $"/api/student-application/approve-application/{applicationId}", null))
+            .EnsureSuccessStatusCode();
+
+        var studentTemp = Email.Sent
+            .Last(e => e.Kind == SentEmailKind.ApplicationApproved && e.To == email)
+            .Payload;
+        var student = CreateSession();
+        (await student.LoginAsync(email, studentTemp)).EnsureSuccessStatusCode();
+        return student;
     }
 
     protected override void Dispose(bool disposing)
