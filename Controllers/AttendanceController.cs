@@ -73,7 +73,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpGet("event/{eventId}")]
-        [Authorize(Roles = Roles.DepartmentAdmin)]
+        [Authorize(Roles = "department_admin,officer")]
         [ProducesResponseType(typeof(IEnumerable<AttendanceResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]

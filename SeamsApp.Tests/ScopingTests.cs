@@ -67,7 +67,7 @@ public class ScopingTests
         return new DepartmentWorld(schoolAdmin, departmentAdmin, schoolId, departmentId, departmentName);
     }
 
-    private static async Task<int> CreateEventWithOpenSessionAsync(
+    private static async Task<(int EventId, int AttendanceId)> CreateEventWithOpenSessionAsync(
         SeamsWebApplicationFactory app, ApiSession departmentAdmin, string title)
     {
         var now = DateTime.UtcNow;
@@ -101,10 +101,11 @@ public class ScopingTests
 
         // Same story: read the session id back from the event's session list.
         var sessions = await departmentAdmin.GetAsync($"/api/attendance/event/{eventId}");
-        return (await sessions.Content.ReadFromJsonAsync<JsonElement>())
+        var attendanceId = (await sessions.Content.ReadFromJsonAsync<JsonElement>())
             .EnumerateArray()
             .Single(s => s.GetProperty("title").GetString() == sessionTitle)
             .GetProperty("attendanceId").GetInt32();
+        return (eventId, attendanceId);
     }
 
     /// <summary>Full student path: signup, OTP verify, approve, temp-password login.</summary>
@@ -162,12 +163,39 @@ public class ScopingTests
     }
 
     [Fact]
+    public async Task An_officer_can_list_the_sessions_of_their_departments_event()
+    {
+        // The reported bug: the officer's session picker is empty although the event
+        // shows in its combobox.
+        using var app = await NewAppAsync();
+        var ceo = await app.LoginAsCeoAsync();
+        var world = await CreateDepartmentWorldAsync(app, ceo, $"Picker-{Guid.NewGuid():N}");
+        var (eventId, _) = await CreateEventWithOpenSessionAsync(app, world.DepartmentAdmin, "Picker Event");
+
+        var officerEmail = $"off-{Guid.NewGuid():N}@test.local";
+        (await world.DepartmentAdmin.Client.PostAsJsonAsync("/api/officer/accounts", new { email = officerEmail }))
+            .EnsureSuccessStatusCode();
+        var officerPassword = app.Email.Sent.Last(e => e.Kind == SentEmailKind.AccountCreated && e.To == officerEmail).Payload;
+        var officer = app.CreateSession();
+        (await officer.LoginAsync(officerEmail, officerPassword)).EnsureSuccessStatusCode();
+
+        // The event is visible...
+        var events = await officer.GetAsync("/api/event");
+        Assert.Equal(HttpStatusCode.OK, events.StatusCode);
+
+        // ...and its sessions must be too (the QR screen's picker reads this).
+        var sessions = await officer.GetAsync($"/api/attendance/event/{eventId}");
+        Assert.Equal(HttpStatusCode.OK, sessions.StatusCode);
+        Assert.NotEmpty((await sessions.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
+    }
+
+    [Fact]
     public async Task An_officer_can_display_the_qr_but_cannot_write_records_or_read_students()
     {
         using var app = await NewAppAsync();
         var ceo = await app.LoginAsCeoAsync();
         var world = await CreateDepartmentWorldAsync(app, ceo, $"O-{Guid.NewGuid():N}");
-        var attendanceId = await CreateEventWithOpenSessionAsync(app, world.DepartmentAdmin, "Officer Event");
+        var (_, attendanceId) = await CreateEventWithOpenSessionAsync(app, world.DepartmentAdmin, "Officer Event");
 
         var officerEmail = $"off-{Guid.NewGuid():N}@test.local";
         (await world.DepartmentAdmin.Client.PostAsJsonAsync("/api/officer/accounts", new { email = officerEmail }))
@@ -191,8 +219,8 @@ public class ScopingTests
         var ceo = await app.LoginAsCeoAsync();
         var worldA = await CreateDepartmentWorldAsync(app, ceo, "Dept One");
         var worldB = await CreateDepartmentWorldAsync(app, ceo, "Dept Two", sameSchoolAs: worldA);
-        var sessionA = await CreateEventWithOpenSessionAsync(app, worldA.DepartmentAdmin, "Event One");
-        var sessionB = await CreateEventWithOpenSessionAsync(app, worldB.DepartmentAdmin, "Event Two");
+        var (_, sessionA) = await CreateEventWithOpenSessionAsync(app, worldA.DepartmentAdmin, "Event One");
+        var (_, sessionB) = await CreateEventWithOpenSessionAsync(app, worldB.DepartmentAdmin, "Event Two");
 
         // The two departments share one school; the student is in it.
         var schoolId = worldA.SchoolId;
@@ -221,7 +249,7 @@ public class ScopingTests
 
         // A session from another school is refused.
         var other = await CreateDepartmentWorldAsync(app, ceo, $"Other-{Guid.NewGuid():N}");
-        var otherSession = await CreateEventWithOpenSessionAsync(app, other.DepartmentAdmin, "Other Event");
+        var (_, otherSession) = await CreateEventWithOpenSessionAsync(app, other.DepartmentAdmin, "Other Event");
         var otherQr = await other.DepartmentAdmin.GetAsync($"/api/attendance/{otherSession}/qr");
         var otherToken = (await otherQr.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
         var foreignScan = await student.Client.PostAsJsonAsync("/api/attendance-record/scan", new { token = otherToken });
