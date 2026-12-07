@@ -27,19 +27,50 @@ namespace SeamsApp.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "Schools",
+                name: "Departments",
                 columns: table => new
                 {
-                    SchoolId = table.Column<int>(type: "int", nullable: false)
+                    DepartmentId = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     Name = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Active = table.Column<int>(type: "int", nullable: false),
+                    Description = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Status = table.Column<int>(type: "int", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_Schools", x => x.SchoolId);
+                    table.PrimaryKey("PK_Departments", x => x.DepartmentId);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "StudentApplications",
+                columns: table => new
+                {
+                    ApplicationId = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    FirstName = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    MiddleName = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    LastName = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Suffix = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Email = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    SchoolStudentId = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
+                    YearLevel = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Course = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    PhotoUrl = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    Status = table.Column<int>(type: "int", nullable: false),
+                    EmailVerified = table.Column<bool>(type: "bit", nullable: false),
+                    OtpCodeHash = table.Column<string>(type: "nvarchar(max)", nullable: true),
+                    OtpExpiresAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    OtpLastSentAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    OtpFailedAttempts = table.Column<int>(type: "int", nullable: false),
+                    ReviewedBy = table.Column<int>(type: "int", nullable: false),
+                    ReviewedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    SubmittedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_StudentApplications", x => x.ApplicationId);
                 });
 
             migrationBuilder.CreateTable(
@@ -64,132 +95,6 @@ namespace SeamsApp.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "Departments",
-                columns: table => new
-                {
-                    DepartmentId = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    SchoolId = table.Column<int>(type: "int", nullable: false),
-                    Name = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Description = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    Status = table.Column<int>(type: "int", nullable: false),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Departments", x => x.DepartmentId);
-                    table.ForeignKey(
-                        name: "FK_Departments_Schools_SchoolId",
-                        column: x => x.SchoolId,
-                        principalTable: "Schools",
-                        principalColumn: "SchoolId",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "SchoolAdminInvitations",
-                columns: table => new
-                {
-                    InvitationId = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    SchoolId = table.Column<int>(type: "int", nullable: false),
-                    Email = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    TokenHash = table.Column<string>(type: "nvarchar(450)", nullable: false),
-                    ExpiresAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    AcceptedAt = table.Column<DateTime>(type: "datetime2", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_SchoolAdminInvitations", x => x.InvitationId);
-                    table.ForeignKey(
-                        name: "FK_SchoolAdminInvitations_Schools_SchoolId",
-                        column: x => x.SchoolId,
-                        principalTable: "Schools",
-                        principalColumn: "SchoolId",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "SchoolEmailDomains",
-                columns: table => new
-                {
-                    SchoolEmailDomainId = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    SchoolId = table.Column<int>(type: "int", nullable: false),
-                    Domain = table.Column<string>(type: "nvarchar(450)", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_SchoolEmailDomains", x => x.SchoolEmailDomainId);
-                    table.ForeignKey(
-                        name: "FK_SchoolEmailDomains_Schools_SchoolId",
-                        column: x => x.SchoolId,
-                        principalTable: "Schools",
-                        principalColumn: "SchoolId",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "StudentApplications",
-                columns: table => new
-                {
-                    ApplicationId = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    FirstName = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    MiddleName = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    LastName = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Suffix = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    Email = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    SchoolStudentId = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
-                    YearLevel = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Course = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    PhotoUrl = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    SchoolId = table.Column<int>(type: "int", nullable: true),
-                    Status = table.Column<int>(type: "int", nullable: false),
-                    EmailVerified = table.Column<bool>(type: "bit", nullable: false),
-                    OtpCodeHash = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    OtpExpiresAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    OtpLastSentAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    OtpFailedAttempts = table.Column<int>(type: "int", nullable: false),
-                    ReviewedBy = table.Column<int>(type: "int", nullable: false),
-                    ReviewedAt = table.Column<DateTime>(type: "datetime2", nullable: true),
-                    SubmittedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_StudentApplications", x => x.ApplicationId);
-                    table.ForeignKey(
-                        name: "FK_StudentApplications_Schools_SchoolId",
-                        column: x => x.SchoolId,
-                        principalTable: "Schools",
-                        principalColumn: "SchoolId",
-                        onDelete: ReferentialAction.Restrict);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "Subscriptions",
-                columns: table => new
-                {
-                    SubscriptionId = table.Column<int>(type: "int", nullable: false)
-                        .Annotation("SqlServer:Identity", "1, 1"),
-                    SchoolId = table.Column<int>(type: "int", nullable: false),
-                    Status = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    StatusChangedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_Subscriptions", x => x.SubscriptionId);
-                    table.ForeignKey(
-                        name: "FK_Subscriptions_Schools_SchoolId",
-                        column: x => x.SchoolId,
-                        principalTable: "Schools",
-                        principalColumn: "SchoolId",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
                 name: "AspNetUsers",
                 columns: table => new
                 {
@@ -198,7 +103,6 @@ namespace SeamsApp.Migrations
                     IsActive = table.Column<int>(type: "int", nullable: false),
                     CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
                     UpdatedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    SchoolId = table.Column<int>(type: "int", nullable: true),
                     DepartmentId = table.Column<int>(type: "int", nullable: true),
                     UserName = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true),
                     NormalizedUserName = table.Column<string>(type: "nvarchar(256)", maxLength: 256, nullable: true),
@@ -223,12 +127,6 @@ namespace SeamsApp.Migrations
                         column: x => x.DepartmentId,
                         principalTable: "Departments",
                         principalColumn: "DepartmentId",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_AspNetUsers_Schools_SchoolId",
-                        column: x => x.SchoolId,
-                        principalTable: "Schools",
-                        principalColumn: "SchoolId",
                         onDelete: ReferentialAction.Restrict);
                 });
 
@@ -471,11 +369,6 @@ namespace SeamsApp.Migrations
                 column: "DepartmentId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_AspNetUsers_SchoolId",
-                table: "AspNetUsers",
-                column: "SchoolId");
-
-            migrationBuilder.CreateIndex(
                 name: "UserNameIndex",
                 table: "AspNetUsers",
                 column: "NormalizedUserName",
@@ -499,52 +392,14 @@ namespace SeamsApp.Migrations
                 column: "EventId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Departments_SchoolId",
-                table: "Departments",
-                column: "SchoolId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_Events_DepartmentId",
                 table: "Events",
                 column: "DepartmentId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_SchoolAdminInvitations_SchoolId",
-                table: "SchoolAdminInvitations",
-                column: "SchoolId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_SchoolAdminInvitations_TokenHash",
-                table: "SchoolAdminInvitations",
-                column: "TokenHash",
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_SchoolEmailDomains_Domain",
-                table: "SchoolEmailDomains",
-                column: "Domain",
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_SchoolEmailDomains_SchoolId",
-                table: "SchoolEmailDomains",
-                column: "SchoolId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_StudentApplications_SchoolId",
-                table: "StudentApplications",
-                column: "SchoolId");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_Students_UserId",
                 table: "Students",
                 column: "UserId",
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_Subscriptions_SchoolId",
-                table: "Subscriptions",
-                column: "SchoolId",
                 unique: true);
         }
 
@@ -570,16 +425,7 @@ namespace SeamsApp.Migrations
                 name: "AttendanceRecords");
 
             migrationBuilder.DropTable(
-                name: "SchoolAdminInvitations");
-
-            migrationBuilder.DropTable(
-                name: "SchoolEmailDomains");
-
-            migrationBuilder.DropTable(
                 name: "StudentApplications");
-
-            migrationBuilder.DropTable(
-                name: "Subscriptions");
 
             migrationBuilder.DropTable(
                 name: "AspNetRoles");
@@ -598,9 +444,6 @@ namespace SeamsApp.Migrations
 
             migrationBuilder.DropTable(
                 name: "Departments");
-
-            migrationBuilder.DropTable(
-                name: "Schools");
         }
     }
 }

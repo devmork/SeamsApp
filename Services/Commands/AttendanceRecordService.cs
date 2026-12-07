@@ -149,12 +149,8 @@ namespace SeamsApp.Services.Commands
             var now = DateTime.Now;
             var studentYearLevel = student.YearLevel?.Trim();
 
-            // A student belongs to a school, not a department: they see sessions from
-            // every department of their school, grouped by the one that staged each.
-            var schoolId = await _dbContext.Users
-                .Where(u => u.Id == userId)
-                .Select(u => u.SchoolId)
-                .FirstOrDefaultAsync();
+            // A student belongs to no department: they see sessions from every
+            // department, grouped by the one that staged each.
 
             // Fetch active sessions + events, then filter scope in memory
             // (string.Split on a column is not reliably translated by EF Core).
@@ -166,8 +162,6 @@ namespace SeamsApp.Services.Commands
 
             var visibleSessions = sessions
                 .Where(a => EventUtility.AppliesToYearLevel(a.Event, studentYearLevel))
-                .Where(a => schoolId == null
-                    || (a.Event!.Department != null && a.Event.Department.SchoolId == schoolId))
                 .ToList();
 
             var myRecords = await _dbContext.AttendanceRecords

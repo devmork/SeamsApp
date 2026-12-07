@@ -12,33 +12,21 @@ namespace SeamsApp.Services.Commands
     {
         private readonly SeamsDbContext _dbContext;
         private readonly UserManager<User> _userManager;
-        private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IEmailService _emailService;
 
         public DepartmentService(
             SeamsDbContext dbContext,
             UserManager<User> userManager,
-            IHttpContextAccessor httpContextAccessor,
             IEmailService emailService)
         {
             _dbContext = dbContext;
             _userManager = userManager;
-            _httpContextAccessor = httpContextAccessor;
             _emailService = emailService;
         }
 
         public async Task<IEnumerable<DepartmentResponse>> GetAllAsync()
         {
-            // A school-bound super admin sees only their school's departments; the
-            // seeded super admin (bound to no school) sees all of them. The school
-            // scoping itself disappears with the School tier in #46.
-            var schoolId = await GetCallerSchoolIdAsync();
-
-            var query = _dbContext.Departments.AsQueryable();
-            if (schoolId != null)
-                query = query.Where(d => d.SchoolId == schoolId);
-
-            var departments = await query
+            var departments = await _dbContext.Departments
                 .OrderBy(d => d.Name)
                 .ToListAsync();
 
@@ -51,16 +39,6 @@ namespace SeamsApp.Services.Commands
 
         public async Task<DepartmentResponse> CreateAsync(CreateDepartmentRequest request)
         {
-            // The department belongs to the caller's school, or — for the school-less
-            // seeded super admin — to the school named in the request (interim until
-            // #46 drops Department.SchoolId).
-            var schoolId = await GetCallerSchoolIdAsync() ?? request.SchoolId;
-            if (schoolId is not > 0)
-                throw new InvalidOperationException(
-                    "SchoolId is required: the acting super admin is not assigned to a school.");
-            if (!await _dbContext.Schools.AnyAsync(s => s.SchoolId == schoolId))
-                throw new InvalidOperationException($"School '{schoolId}' does not exist.");
-
             var name = request.Name.Trim();
             if (name.Length == 0)
                 throw new InvalidOperationException("Department name is required.");
@@ -69,8 +47,8 @@ namespace SeamsApp.Services.Commands
             if (await _userManager.FindByEmailAsync(adminEmail) != null)
                 throw new InvalidOperationException($"A user with email '{adminEmail}' already exists.");
 
-            if (await _dbContext.Departments.AnyAsync(d => d.SchoolId == schoolId && d.Name == name))
-                throw new InvalidOperationException($"A department named '{name}' already exists in this school.");
+            if (await _dbContext.Departments.AnyAsync(d => d.Name == name))
+                throw new InvalidOperationException($"A department named '{name}' already exists.");
 
             var tempPassword = EmailUtility.GenerateTempPassword();
 
@@ -80,7 +58,6 @@ namespace SeamsApp.Services.Commands
             {
                 department = new Department
                 {
-                    SchoolId = schoolId.Value,
                     Name = name,
                     Description = request.Description?.Trim(),
                     Status = 1
@@ -94,7 +71,6 @@ namespace SeamsApp.Services.Commands
                     Email = adminEmail,
                     EmailConfirmed = true,
                     IsActive = 1,
-                    SchoolId = schoolId,
                     DepartmentId = department.DepartmentId,
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow
@@ -124,11 +100,7 @@ namespace SeamsApp.Services.Commands
 
         public async Task<DepartmentResponse?> UpdateAsync(int departmentId, UpdateDepartmentRequest request)
         {
-            var schoolId = await GetCallerSchoolIdAsync();
-            var query = _dbContext.Departments.AsQueryable();
-            if (schoolId != null)
-                query = query.Where(d => d.SchoolId == schoolId);
-            var department = await query
+            var department = await _dbContext.Departments
                 .FirstOrDefaultAsync(d => d.DepartmentId == departmentId);
             if (department == null) return null;
 
@@ -138,8 +110,8 @@ namespace SeamsApp.Services.Commands
                 if (name.Length == 0)
                     throw new InvalidOperationException("Department name cannot be empty.");
                 if (await _dbContext.Departments.AnyAsync(d =>
-                        d.SchoolId == department.SchoolId && d.Name == name && d.DepartmentId != departmentId))
-                    throw new InvalidOperationException($"A department named '{name}' already exists in this school.");
+                        d.Name == name && d.DepartmentId != departmentId))
+                    throw new InvalidOperationException($"A department named '{name}' already exists.");
                 department.Name = name;
             }
             if (request.Description != null) department.Description = request.Description.Trim();
@@ -152,11 +124,7 @@ namespace SeamsApp.Services.Commands
 
         public async Task DeleteAsync(int departmentId)
         {
-            var schoolId = await GetCallerSchoolIdAsync();
-            var query = _dbContext.Departments.AsQueryable();
-            if (schoolId != null)
-                query = query.Where(d => d.SchoolId == schoolId);
-            var department = await query
+            var department = await _dbContext.Departments
                 .FirstOrDefaultAsync(d => d.DepartmentId == departmentId)
                 ?? throw new InvalidOperationException($"Department '{departmentId}' does not exist.");
 
@@ -168,15 +136,6 @@ namespace SeamsApp.Services.Commands
 
             _dbContext.Departments.Remove(department);
             await _dbContext.SaveChangesAsync();
-        }
-
-        private async Task<int?> GetCallerSchoolIdAsync()
-        {
-            var userId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
-            return await _dbContext.Users
-                .Where(u => u.Id == userId)
-                .Select(u => u.SchoolId)
-                .FirstOrDefaultAsync();
         }
 
         private async Task<DepartmentResponse> ToResponseAsync(Department department)
@@ -192,7 +151,6 @@ namespace SeamsApp.Services.Commands
             return new DepartmentResponse
             {
                 DepartmentId = department.DepartmentId,
-                SchoolId = department.SchoolId,
                 Name = department.Name,
                 Description = department.Description,
                 Status = department.Status,

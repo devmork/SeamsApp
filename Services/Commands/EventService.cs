@@ -24,7 +24,7 @@ namespace SeamsApp.Services.Commands
         }
         public async Task<EventRequest> CreateEventAsync(EventRequest request)
         {
-            var (userId, _, departmentId) = await GetCallerAsync();
+            var (userId, departmentId) = await GetCallerAsync();
 
             var newEvent = _mapper.Map<Event>(request);
             newEvent.Status = 1;
@@ -37,30 +37,26 @@ namespace SeamsApp.Services.Commands
             return _mapper.Map<EventRequest>(newEvent);
         }
 
-        /// <summary>The acting account's user id, school, and department.</summary>
-        private async Task<(int UserId, int? SchoolId, int? DepartmentId)> GetCallerAsync()
+        /// <summary>The acting account's user id and department.</summary>
+        private async Task<(int UserId, int? DepartmentId)> GetCallerAsync()
         {
             var userId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
             var user = await _dbContext.Users
                 .Where(u => u.Id == userId)
-                .Select(u => new { u.SchoolId, u.DepartmentId })
+                .Select(u => new { u.DepartmentId })
                 .FirstOrDefaultAsync();
-            return (userId, user?.SchoolId, user?.DepartmentId);
+            return (userId, user?.DepartmentId);
         }
 
         /// <summary>
-        /// Department staff only ever see their own department's events; a school-level
-        /// caller sees the whole school; everyone else is unscoped.
+        /// Department staff only ever see their own department's events; everyone
+        /// else is unscoped.
         /// </summary>
         private async Task<bool> CanReachEventAsync(Event e)
         {
-            var (_, schoolId, departmentId) = await GetCallerAsync();
+            var (_, departmentId) = await GetCallerAsync();
             if (departmentId != null)
                 return e.DepartmentId == departmentId;
-            if (schoolId != null)
-                return e.DepartmentId != null
-                    && await _dbContext.Departments.AnyAsync(d =>
-                        d.DepartmentId == e.DepartmentId && d.SchoolId == schoolId);
             return true;
         }
 
@@ -94,18 +90,12 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<EventResponse>> GetAllEventAsync()
         {
-            var (_, schoolId, departmentId) = await GetCallerAsync();
+            var (_, departmentId) = await GetCallerAsync();
 
             var query = _dbContext.Events.Where(e => e.Status == 1);
             if (departmentId != null)
             {
                 query = query.Where(e => e.DepartmentId == departmentId);
-            }
-            else if (schoolId != null)
-            {
-                query = query.Where(e => e.DepartmentId != null
-                    && _dbContext.Departments.Any(d =>
-                        d.DepartmentId == e.DepartmentId && d.SchoolId == schoolId));
             }
 
             var events = await query.ToListAsync();
@@ -114,21 +104,10 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<EventResponse>> GetEventsForUserAsync(int userId)
         {
-            // A student sees every event of their school, whichever department staged it.
-            var schoolId = await _dbContext.Users
-                .Where(u => u.Id == userId)
-                .Select(u => u.SchoolId)
-                .FirstOrDefaultAsync();
-
-            var query = _dbContext.Events.Where(e => e.Status == 1);
-            if (schoolId != null)
-            {
-                query = query.Where(e => e.DepartmentId != null
-                    && _dbContext.Departments.Any(d =>
-                        d.DepartmentId == e.DepartmentId && d.SchoolId == schoolId));
-            }
-
-            var events = await query.ToListAsync();
+            // A student sees every event, whichever department staged it.
+            var events = await _dbContext.Events
+                .Where(e => e.Status == 1)
+                .ToListAsync();
             return _mapper.Map<IEnumerable<EventResponse>>(events);
         }
 

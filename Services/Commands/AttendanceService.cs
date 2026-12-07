@@ -63,20 +63,13 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<AttendanceResponse>> GetAllAttendanceAsync()
         {
-            var (_, schoolId, departmentId) = await GetCallerAsync();
+            var (_, departmentId) = await GetCallerAsync();
 
             var query = _dbContext.Attendances.Where(a => a.Status == 1);
             if (departmentId != null)
             {
                 query = query.Where(a => _dbContext.Events.Any(e =>
                     e.EventId == a.EventId && e.DepartmentId == departmentId));
-            }
-            else if (schoolId != null)
-            {
-                query = query.Where(a => _dbContext.Events.Any(e =>
-                    e.EventId == a.EventId && e.DepartmentId != null
-                    && _dbContext.Departments.Any(d =>
-                        d.DepartmentId == e.DepartmentId && d.SchoolId == schoolId)));
             }
 
             var attendances = await query.ToListAsync();
@@ -145,33 +138,30 @@ namespace SeamsApp.Services.Commands
             return _mapper.Map<AttendanceResponse>(attendance);
         }
 
-        /// <summary>The acting account's user id, school, and department.</summary>
-        private async Task<(int UserId, int? SchoolId, int? DepartmentId)> GetCallerAsync()
+        /// <summary>The acting account's user id and department.</summary>
+        private async Task<(int UserId, int? DepartmentId)> GetCallerAsync()
         {
             var userId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
             var user = await _dbContext.Users
                 .Where(u => u.Id == userId)
-                .Select(u => new { u.SchoolId, u.DepartmentId })
+                .Select(u => new { u.DepartmentId })
                 .FirstOrDefaultAsync();
-            return (userId, user?.SchoolId, user?.DepartmentId);
+            return (userId, user?.DepartmentId);
         }
 
-        /// <summary>Department staff reach only their department's events; school-level callers their school's.</summary>
+        /// <summary>Department staff reach only their department's events; everyone else is unscoped.</summary>
         private async Task<bool> CanReachEventAsync(int eventId)
         {
-            var (_, schoolId, departmentId) = await GetCallerAsync();
+            var (_, departmentId) = await GetCallerAsync();
             var departmentOfEvent = await _dbContext.Events
                 .Where(e => e.EventId == eventId)
                 .Select(e => e.DepartmentId)
                 .FirstOrDefaultAsync();
 
             if (departmentOfEvent == null)
-                return departmentId == null && schoolId == null;
+                return departmentId == null;
             if (departmentId != null)
                 return departmentOfEvent == departmentId;
-            if (schoolId != null)
-                return await _dbContext.Departments.AnyAsync(d =>
-                    d.DepartmentId == departmentOfEvent && d.SchoolId == schoolId);
             return true;
         }
     }

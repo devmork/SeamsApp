@@ -7,12 +7,11 @@ namespace SeamsApp.Tests;
 
 /// <summary>
 /// Department scoping for staff surfaces, the narrowed department officer surface,
-/// and the school-wide student view with school-scoped scanning. Fresh factory per test.
+/// and the platform-wide student view: students see every department's events and
+/// may scan any department's session. Fresh factory per test.
 /// </summary>
 public class ScopingTests
 {
-    private const string Password = "Test-User123!";
-
     private static async Task<SeamsWebApplicationFactory> NewAppAsync()
     {
         var factory = new SeamsWebApplicationFactory();
@@ -23,35 +22,15 @@ public class ScopingTests
     private sealed record DepartmentWorld(
         ApiSession SuperAdmin,
         ApiSession DepartmentAdmin,
-        int SchoolId,
         int DepartmentId,
         string DepartmentName);
 
-    /// <summary>
-    /// School + one department with its admin, all through the real flows. Pass an
-    /// existing world to attach the department to the same school instead.
-    /// </summary>
+    /// <summary>One department with its admin, registered by the super admin through the real flow.</summary>
     private static async Task<DepartmentWorld> CreateDepartmentWorldAsync(
-        SeamsWebApplicationFactory app, ApiSession superAdmin, string departmentName,
-        DepartmentWorld? sameSchoolAs = null)
+        SeamsWebApplicationFactory app, ApiSession superAdmin, string departmentName)
     {
-        int schoolId;
-        ApiSession invitedSuperAdmin;
-        if (sameSchoolAs != null)
-        {
-            schoolId = sameSchoolAs.SchoolId;
-            invitedSuperAdmin = sameSchoolAs.SuperAdmin;
-        }
-        else
-        {
-            var invitedSuperAdminEmail = $"sa-{Guid.NewGuid():N}@test.local";
-            schoolId = await app.CreateInvitedSuperAdminAsync(superAdmin, invitedSuperAdminEmail, Password);
-            invitedSuperAdmin = app.CreateSession();
-            (await invitedSuperAdmin.LoginAsync(invitedSuperAdminEmail, Password)).EnsureSuccessStatusCode();
-        }
-
         var departmentAdminEmail = $"da-{Guid.NewGuid():N}@test.local";
-        var create = await invitedSuperAdmin.Client.PostAsJsonAsync("/api/department", new
+        var create = await superAdmin.Client.PostAsJsonAsync("/api/department", new
         {
             name = departmentName,
             adminEmail = departmentAdminEmail
@@ -64,7 +43,7 @@ public class ScopingTests
         var departmentAdmin = app.CreateSession();
         (await departmentAdmin.LoginAsync(departmentAdminEmail, temp)).EnsureSuccessStatusCode();
 
-        return new DepartmentWorld(invitedSuperAdmin, departmentAdmin, schoolId, departmentId, departmentName);
+        return new DepartmentWorld(superAdmin, departmentAdmin, departmentId, departmentName);
     }
 
     private static async Task<(int EventId, int AttendanceId)> CreateEventWithOpenSessionAsync(
@@ -109,11 +88,11 @@ public class ScopingTests
         return (eventId, attendanceId);
     }
 
-    /// <summary>Full student path: signup, OTP verify, approve, temp-password login.</summary>
+    /// <summary>Full student path: signup with any email domain, OTP verify, approve, temp-password login.</summary>
     private static async Task<ApiSession> CreateStudentAsync(
-        SeamsWebApplicationFactory app, string domain, ApiSession invitedSuperAdmin)
+        SeamsWebApplicationFactory app, ApiSession superAdmin)
     {
-        var email = $"stu-{Guid.NewGuid():N}@{domain}";
+        var email = $"stu-{Guid.NewGuid():N}@any-domain.example";
         var signup = await app.CreateSession().PostAsJsonAsync("/api/student-application/signup", new
         {
             firstName = "Test",
@@ -129,13 +108,13 @@ public class ScopingTests
         (await app.CreateSession().PostAsJsonAsync("/api/auth/verify-email", new { email, code = otp }))
             .EnsureSuccessStatusCode();
 
-        var pending = await invitedSuperAdmin.GetAsync("/api/student-application/pending-applications");
+        var pending = await superAdmin.GetAsync("/api/student-application/pending-applications");
         var applicationId = (await pending.Content.ReadFromJsonAsync<JsonElement>())
             .EnumerateArray()
             .Single(a => a.GetProperty("email").GetString() == email)
             .GetProperty("applicationId").GetInt32();
 
-        (await invitedSuperAdmin.Client.PatchAsync(
+        (await superAdmin.Client.PatchAsync(
             $"/api/student-application/approve-application/{applicationId}", null)).EnsureSuccessStatusCode();
 
         var temp = app.Email.Sent.Last(e => e.Kind == SentEmailKind.ApplicationApproved && e.To == email).Payload;
@@ -214,32 +193,25 @@ public class ScopingTests
     }
 
     [Fact]
-    public async Task A_student_sees_every_school_event_groups_history_by_department_and_scans_only_their_school()
+    public async Task A_student_sees_every_department_event_groups_history_by_department_and_scans_any_of_them()
     {
         using var app = await NewAppAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var worldA = await CreateDepartmentWorldAsync(app, superAdmin, "Dept One");
-        var worldB = await CreateDepartmentWorldAsync(app, superAdmin, "Dept Two", sameSchoolAs: worldA);
+        var worldB = await CreateDepartmentWorldAsync(app, superAdmin, "Dept Two");
         var (_, sessionA) = await CreateEventWithOpenSessionAsync(app, worldA.DepartmentAdmin, "Event One");
         var (_, sessionB) = await CreateEventWithOpenSessionAsync(app, worldB.DepartmentAdmin, "Event Two");
 
-        // The two departments share one school; the student is in it.
-        var schoolId = worldA.SchoolId;
-        var schools = await (await superAdmin.GetAsync("/api/school"))
-            .Content.ReadFromJsonAsync<JsonElement>();
-        var domain = schools
-            .EnumerateArray().Single(s => s.GetProperty("schoolId").GetInt32() == schoolId)
-            .GetProperty("emailDomains").EnumerateArray().First().GetString()!;
-        var student = await CreateStudentAsync(app, domain, worldA.SuperAdmin);
+        var student = await CreateStudentAsync(app, superAdmin);
 
-        // School-wide visibility: both departments' events appear.
+        // Platform-wide visibility: both departments' events appear.
         var myEvents = await student.GetAsync("/api/event/my-events");
         var eventTitles = (await myEvents.Content.ReadFromJsonAsync<JsonElement>())
             .EnumerateArray().Select(e => e.GetProperty("title").GetString()).ToList();
         Assert.Contains("Event One", eventTitles);
         Assert.Contains("Event Two", eventTitles);
 
-        // Scanning within the school works and history groups by staging department.
+        // Scanning works, and history groups by the staging department.
         var qr = await worldA.DepartmentAdmin.GetAsync($"/api/attendance/{sessionA}/qr");
         var token = (await qr.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
         var scan = await student.Client.PostAsJsonAsync("/api/attendance-record/scan", new { token });
@@ -249,13 +221,11 @@ public class ScopingTests
         var groups = (await history.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToList();
         Assert.Contains(groups, g => g.GetProperty("departmentName").GetString() == "Dept One");
 
-        // A session from another school is refused.
-        var other = await CreateDepartmentWorldAsync(app, superAdmin, $"Other-{Guid.NewGuid():N}");
-        var (_, otherSession) = await CreateEventWithOpenSessionAsync(app, other.DepartmentAdmin, "Other Event");
-        var otherQr = await other.DepartmentAdmin.GetAsync($"/api/attendance/{otherSession}/qr");
+        // A session staged by any other department scans the same way.
+        var otherQr = await worldB.DepartmentAdmin.GetAsync($"/api/attendance/{sessionB}/qr");
         var otherToken = (await otherQr.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
-        var foreignScan = await student.Client.PostAsJsonAsync("/api/attendance-record/scan", new { token = otherToken });
-        Assert.Equal(HttpStatusCode.Conflict, foreignScan.StatusCode);
+        var otherScan = await student.Client.PostAsJsonAsync("/api/attendance-record/scan", new { token = otherToken });
+        Assert.Equal(HttpStatusCode.OK, otherScan.StatusCode);
     }
 
     [Fact]
@@ -289,12 +259,7 @@ public class ScopingTests
             endTime = now.AddMinutes(30).ToString("yyyy-MM-ddTHH:mm:ss")
         })).EnsureSuccessStatusCode();
 
-        var schools = await (await superAdmin.GetAsync("/api/school"))
-            .Content.ReadFromJsonAsync<JsonElement>();
-        var domain = schools
-            .EnumerateArray().Single(s => s.GetProperty("schoolId").GetInt32() == world.SchoolId)
-            .GetProperty("emailDomains").EnumerateArray().First().GetString()!;
-        var student = await CreateStudentAsync(app, domain, world.SuperAdmin);
+        var student = await CreateStudentAsync(app, superAdmin);
 
         var history = await student.GetAsync("/api/attendance-record/me");
         Assert.Equal(HttpStatusCode.OK, history.StatusCode);

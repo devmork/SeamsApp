@@ -12,7 +12,7 @@ using SeamsApp.Data;
 namespace SeamsApp.Migrations
 {
     [DbContext(typeof(SeamsDbContext))]
-    [Migration("20261207205331_Init")]
+    [Migration("20261207215629_Init")]
     partial class Init
     {
         /// <inheritdoc />
@@ -313,9 +313,6 @@ namespace SeamsApp.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("SchoolId")
-                        .HasColumnType("int");
-
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -323,8 +320,6 @@ namespace SeamsApp.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("DepartmentId");
-
-                    b.HasIndex("SchoolId");
 
                     b.ToTable("Departments");
                 });
@@ -369,95 +364,6 @@ namespace SeamsApp.Migrations
                     b.HasIndex("DepartmentId");
 
                     b.ToTable("Events");
-                });
-
-            modelBuilder.Entity("SeamsApp.Models.School", b =>
-                {
-                    b.Property<int>("SchoolId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SchoolId"));
-
-                    b.Property<int>("Active")
-                        .HasColumnType("int");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("SchoolId");
-
-                    b.ToTable("Schools");
-                });
-
-            modelBuilder.Entity("SeamsApp.Models.SchoolAdminInvitation", b =>
-                {
-                    b.Property<int>("InvitationId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("InvitationId"));
-
-                    b.Property<DateTime?>("AcceptedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime>("ExpiresAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int>("SchoolId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(450)");
-
-                    b.HasKey("InvitationId");
-
-                    b.HasIndex("SchoolId");
-
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
-
-                    b.ToTable("SchoolAdminInvitations");
-                });
-
-            modelBuilder.Entity("SeamsApp.Models.SchoolEmailDomain", b =>
-                {
-                    b.Property<int>("SchoolEmailDomainId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SchoolEmailDomainId"));
-
-                    b.Property<string>("Domain")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<int>("SchoolId")
-                        .HasColumnType("int");
-
-                    b.HasKey("SchoolEmailDomainId");
-
-                    b.HasIndex("Domain")
-                        .IsUnique();
-
-                    b.HasIndex("SchoolId");
-
-                    b.ToTable("SchoolEmailDomains");
                 });
 
             modelBuilder.Entity("SeamsApp.Models.StudentApplication", b =>
@@ -511,9 +417,6 @@ namespace SeamsApp.Migrations
                     b.Property<int>("ReviewedBy")
                         .HasColumnType("int");
 
-                    b.Property<int?>("SchoolId")
-                        .HasColumnType("int");
-
                     b.Property<string>("SchoolStudentId")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -534,35 +437,7 @@ namespace SeamsApp.Migrations
 
                     b.HasKey("ApplicationId");
 
-                    b.HasIndex("SchoolId");
-
                     b.ToTable("StudentApplications");
-                });
-
-            modelBuilder.Entity("SeamsApp.Models.Subscription", b =>
-                {
-                    b.Property<int>("SubscriptionId")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SubscriptionId"));
-
-                    b.Property<int>("SchoolId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<DateTime>("StatusChangedAt")
-                        .HasColumnType("datetime2");
-
-                    b.HasKey("SubscriptionId");
-
-                    b.HasIndex("SchoolId")
-                        .IsUnique();
-
-                    b.ToTable("Subscriptions");
                 });
 
             modelBuilder.Entity("SeamsApp.Models.User", b =>
@@ -619,9 +494,6 @@ namespace SeamsApp.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("bit");
 
-                    b.Property<int?>("SchoolId")
-                        .HasColumnType("int");
-
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("nvarchar(max)");
 
@@ -646,8 +518,6 @@ namespace SeamsApp.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex")
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
-
-                    b.HasIndex("SchoolId");
 
                     b.ToTable("AspNetUsers", (string)null);
                 });
@@ -743,17 +613,6 @@ namespace SeamsApp.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("SeamsApp.Models.Department", b =>
-                {
-                    b.HasOne("SeamsApp.Models.School", "School")
-                        .WithMany()
-                        .HasForeignKey("SchoolId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("School");
-                });
-
             modelBuilder.Entity("SeamsApp.Models.Event", b =>
                 {
                     b.HasOne("SeamsApp.Models.Department", "Department")
@@ -764,49 +623,6 @@ namespace SeamsApp.Migrations
                     b.Navigation("Department");
                 });
 
-            modelBuilder.Entity("SeamsApp.Models.SchoolAdminInvitation", b =>
-                {
-                    b.HasOne("SeamsApp.Models.School", "School")
-                        .WithMany()
-                        .HasForeignKey("SchoolId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("School");
-                });
-
-            modelBuilder.Entity("SeamsApp.Models.SchoolEmailDomain", b =>
-                {
-                    b.HasOne("SeamsApp.Models.School", "School")
-                        .WithMany("EmailDomains")
-                        .HasForeignKey("SchoolId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("School");
-                });
-
-            modelBuilder.Entity("SeamsApp.Models.StudentApplication", b =>
-                {
-                    b.HasOne("SeamsApp.Models.School", "School")
-                        .WithMany()
-                        .HasForeignKey("SchoolId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("School");
-                });
-
-            modelBuilder.Entity("SeamsApp.Models.Subscription", b =>
-                {
-                    b.HasOne("SeamsApp.Models.School", "School")
-                        .WithOne("Subscription")
-                        .HasForeignKey("SeamsApp.Models.Subscription", "SchoolId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("School");
-                });
-
             modelBuilder.Entity("SeamsApp.Models.User", b =>
                 {
                     b.HasOne("SeamsApp.Models.Department", "Department")
@@ -814,14 +630,7 @@ namespace SeamsApp.Migrations
                         .HasForeignKey("DepartmentId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("SeamsApp.Models.School", "School")
-                        .WithMany()
-                        .HasForeignKey("SchoolId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.Navigation("Department");
-
-                    b.Navigation("School");
                 });
 
             modelBuilder.Entity("SeamsApp.Models.Base.Attendance", b =>
@@ -832,13 +641,6 @@ namespace SeamsApp.Migrations
             modelBuilder.Entity("SeamsApp.Models.Event", b =>
                 {
                     b.Navigation("Attendances");
-                });
-
-            modelBuilder.Entity("SeamsApp.Models.School", b =>
-                {
-                    b.Navigation("EmailDomains");
-
-                    b.Navigation("Subscription");
                 });
 
             modelBuilder.Entity("SeamsApp.Models.User", b =>

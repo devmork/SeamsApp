@@ -35,7 +35,7 @@ namespace SeamsApp.Services.Commands
 
             var actingId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
             var acting = await _userManager.FindByIdAsync(actingId.ToString());
-            if (acting?.DepartmentId == null || acting.SchoolId == null)
+            if (acting?.DepartmentId == null)
                 throw new InvalidOperationException("You are not assigned to a department.");
 
             var tempPassword = EmailUtility.GenerateTempPassword();
@@ -45,7 +45,6 @@ namespace SeamsApp.Services.Commands
                 Email = normalized,
                 EmailConfirmed = true,
                 IsActive = 1,
-                SchoolId = acting.SchoolId,
                 DepartmentId = acting.DepartmentId,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow

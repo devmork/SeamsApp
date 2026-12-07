@@ -101,35 +101,11 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         return session;
     }
 
-    private int? _schoolId;
-
-    /// <summary>
-    /// Registers (once per factory) a school owned by this test run, so school-bound
-    /// accounts have somewhere to live. Returns its id.
-    /// </summary>
-    public async Task<int> EnsureSchoolAsync()
-    {
-        if (_schoolId is not null) return _schoolId.Value;
-
-        var superAdmin = await LoginAsSuperAdminAsync();
-        var response = await superAdmin.Client.PostAsJsonAsync("/api/school", new
-        {
-            name = "Test School",
-            emailDomains = new[] { $"test-{Guid.NewGuid():N}.local" },
-            adminEmail = $"admin-{Guid.NewGuid():N}@test.local"
-        });
-        response.EnsureSuccessStatusCode();
-
-        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
-        _schoolId = body.GetProperty("schoolId").GetInt32();
-        return _schoolId.Value;
-    }
-
     /// <summary>
     /// Creates a brand-new account with the given role and logs in as it. The super
     /// admin is the seeded account itself; a department admin only exists attached to
-    /// a department, so one is stood up through department creation; every other role
-    /// goes through the super admin's user-creation endpoint. Uses a unique email per call.
+    /// a department, so one is stood up through department registration; every other
+    /// role goes through the super admin's user-creation endpoint. Uses a unique email per call.
     /// </summary>
     public async Task<ApiSession> LoginAsRoleAsync(string role)
     {
@@ -141,15 +117,11 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
 
         if (role == SeamsApp.Utilities.Roles.DepartmentAdmin)
         {
-            // Invite a school-bound super admin, have them create the department with
-            // this admin email, then log in with the emailed temporary password.
+            // The super admin registers a department with this admin email, then the
+            // department admin logs in with the emailed temporary password.
             var superAdmin = await LoginAsSuperAdminAsync();
-            var invitedEmail = $"sa-{Guid.NewGuid():N}@test.local";
-            await CreateInvitedSuperAdminAsync(superAdmin, invitedEmail, password);
-            var invited = CreateSession();
-            (await invited.LoginAsync(invitedEmail, password)).EnsureSuccessStatusCode();
 
-            var department = await invited.Client.PostAsJsonAsync("/api/department", new
+            var department = await superAdmin.Client.PostAsJsonAsync("/api/department", new
             {
                 name = $"Dept {Guid.NewGuid():N}",
                 adminEmail = email
@@ -166,8 +138,7 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         else
         {
             var superAdmin = await LoginAsSuperAdminAsync();
-            var schoolId = await EnsureSchoolAsync();
-            var create = await superAdmin.Client.PostAsJsonAsync("/api/user", new { email, password, role, schoolId });
+            var create = await superAdmin.Client.PostAsJsonAsync("/api/user", new { email, password, role });
             create.EnsureSuccessStatusCode();
         }
 
@@ -175,36 +146,6 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         var login = await session.LoginAsync(email, password);
         login.EnsureSuccessStatusCode();
         return session;
-    }
-
-    /// <summary>
-    /// Registers a school with this admin email, reads the invitation link from the
-    /// in-memory outbox, and accepts it with the given password. The accepted account
-    /// holds the super admin role bound to that school (interim until #46 deletes the
-    /// school invitation flow). Returns the school id.
-    /// </summary>
-    public async Task<int> CreateInvitedSuperAdminAsync(ApiSession superAdmin, string adminEmail, string password)
-    {
-        var response = await superAdmin.Client.PostAsJsonAsync("/api/school", new
-        {
-            name = $"School {Guid.NewGuid():N}",
-            emailDomains = new[] { $"d{Guid.NewGuid():N}.local" },
-            adminEmail
-        });
-        response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
-        var schoolId = body.GetProperty("schoolId").GetInt32();
-
-        var link = Email.Sent
-            .Last(e => e.Kind == SentEmailKind.SchoolAdminInvitation && e.To == adminEmail.ToLowerInvariant())
-            .Payload;
-        var token = Uri.UnescapeDataString(link.Split("token=")[1]);
-
-        var accept = await CreateSession().PostAsJsonAsync(
-            "/api/invitation/accept", new { token, password });
-        accept.EnsureSuccessStatusCode();
-
-        return schoolId;
     }
 
     protected override void Dispose(bool disposing)

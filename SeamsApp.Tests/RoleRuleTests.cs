@@ -21,16 +21,6 @@ public class RoleRuleTests
         return factory;
     }
 
-    private static async Task<(ApiSession Session, int SchoolId)> CreateInvitedSuperAdminAsync(
-        SeamsWebApplicationFactory app, ApiSession superAdmin)
-    {
-        var email = $"sa-{Guid.NewGuid():N}@test.local";
-        var schoolId = await app.CreateInvitedSuperAdminAsync(superAdmin, email, Password);
-        var session = app.CreateSession();
-        (await session.LoginAsync(email, Password)).EnsureSuccessStatusCode();
-        return (session, schoolId);
-    }
-
     private static async Task<(ApiSession Session, int DepartmentId)> CreateDepartmentAdminAsync(
         SeamsWebApplicationFactory app, ApiSession superAdmin, string departmentName)
     {
@@ -55,7 +45,6 @@ public class RoleRuleTests
     {
         using var app = await NewAppAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
-        var schoolId = await app.EnsureSchoolAsync();
 
         var createSuperAdmin = await superAdmin.Client.PostAsJsonAsync("/api/user", new
         {
@@ -69,8 +58,7 @@ public class RoleRuleTests
         {
             email = $"off-{Guid.NewGuid():N}@test.local",
             password = Password,
-            role = Roles.DepartmentOfficer,
-            schoolId
+            role = Roles.DepartmentOfficer
         });
         var departmentOfficerId = (await departmentOfficer.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
 
@@ -91,16 +79,14 @@ public class RoleRuleTests
     {
         using var app = await NewAppAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
-        var (invitedSuperAdmin, schoolId) = await CreateInvitedSuperAdminAsync(app, superAdmin);
         var (departmentAdmin, _) = await CreateDepartmentAdminAsync(
-            app, invitedSuperAdmin, $"D-{Guid.NewGuid():N}");
+            app, superAdmin, $"D-{Guid.NewGuid():N}");
 
         var target = await superAdmin.Client.PostAsJsonAsync("/api/user", new
         {
             email = $"t-{Guid.NewGuid():N}@test.local",
             password = Password,
-            role = Roles.DepartmentOfficer,
-            schoolId
+            role = Roles.DepartmentOfficer
         });
         var targetId = (await target.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
 
@@ -118,8 +104,7 @@ public class RoleRuleTests
     {
         using var app = await NewAppAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
-        var (invitedSuperAdmin, schoolId) = await CreateInvitedSuperAdminAsync(app, superAdmin);
-        var (departmentAdmin, _) = await CreateDepartmentAdminAsync(app, invitedSuperAdmin, $"D-{Guid.NewGuid():N}");
+        var (departmentAdmin, _) = await CreateDepartmentAdminAsync(app, superAdmin, $"D-{Guid.NewGuid():N}");
 
         var officerEmail = $"off-{Guid.NewGuid():N}@test.local";
         (await departmentAdmin.Client.PostAsJsonAsync("/api/officer/accounts", new { email = officerEmail }))
@@ -133,7 +118,7 @@ public class RoleRuleTests
 
         (await departmentAdmin.Client.PatchAsync($"/api/officer/{officerId}", null)).EnsureSuccessStatusCode();
 
-        var users = await invitedSuperAdmin.GetAsync("/api/user");
+        var users = await superAdmin.GetAsync("/api/user");
         var demoted = (await users.Content.ReadFromJsonAsync<JsonElement>())
             .EnumerateArray().Single(u => u.GetProperty("id").GetInt32() == officerId);
         Assert.Equal(Roles.Student, demoted.GetProperty("role").GetString());
@@ -145,9 +130,8 @@ public class RoleRuleTests
     {
         using var app = await NewAppAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
-        var (invitedSuperAdmin, _) = await CreateInvitedSuperAdminAsync(app, superAdmin);
-        var (adminA, _) = await CreateDepartmentAdminAsync(app, invitedSuperAdmin, $"A-{Guid.NewGuid():N}");
-        var (adminB, _) = await CreateDepartmentAdminAsync(app, invitedSuperAdmin, $"B-{Guid.NewGuid():N}");
+        var (adminA, _) = await CreateDepartmentAdminAsync(app, superAdmin, $"A-{Guid.NewGuid():N}");
+        var (adminB, _) = await CreateDepartmentAdminAsync(app, superAdmin, $"B-{Guid.NewGuid():N}");
 
         // Department A gets an officer and a session.
         (await adminA.Client.PostAsJsonAsync("/api/officer/accounts",

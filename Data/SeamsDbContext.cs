@@ -17,10 +17,6 @@ namespace SeamsApp.Data
         public DbSet<Event> Events { get; set; }
         public DbSet<Student> Students { get; set; }
         public DbSet<StudentApplication> StudentApplications { get; set; }
-        public DbSet<School> Schools { get; set; }
-        public DbSet<SchoolEmailDomain> SchoolEmailDomains { get; set; }
-        public DbSet<Subscription> Subscriptions { get; set; }
-        public DbSet<SchoolAdminInvitation> SchoolAdminInvitations { get; set; }
         public DbSet<Department> Departments { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
@@ -54,59 +50,6 @@ namespace SeamsApp.Data
             builder.Entity<AttendanceRecord>()
                 .HasIndex(r => new { r.AttendanceID, r.SchoolStudentID })
                 .IsUnique();
-
-            // A signup's email domain identifies exactly one school.
-            builder.Entity<SchoolEmailDomain>()
-                .HasIndex(d => d.Domain)
-                .IsUnique();
-
-            builder.Entity<SchoolEmailDomain>()
-                .HasOne(d => d.School)
-                .WithMany(s => s.EmailDomains)
-                .HasForeignKey(d => d.SchoolId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            // One subscription per school.
-            builder.Entity<Subscription>()
-                .HasIndex(s => s.SchoolId)
-                .IsUnique();
-
-            builder.Entity<Subscription>()
-                .HasOne(s => s.School)
-                .WithOne(s => s.Subscription)
-                .HasForeignKey<Subscription>(s => s.SchoolId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            builder.Entity<User>()
-                .HasOne(u => u.School)
-                .WithMany()
-                .HasForeignKey(u => u.SchoolId)
-                .OnDelete(DeleteBehavior.Restrict);
-
-            builder.Entity<StudentApplication>()
-                .HasOne(a => a.School)
-                .WithMany()
-                .HasForeignKey(a => a.SchoolId)
-                .OnDelete(DeleteBehavior.Restrict);
-
-            builder.Entity<SchoolAdminInvitation>()
-                .HasKey(i => i.InvitationId);
-
-            builder.Entity<SchoolAdminInvitation>()
-                .HasIndex(i => i.TokenHash)
-                .IsUnique();
-
-            builder.Entity<SchoolAdminInvitation>()
-                .HasOne(i => i.School)
-                .WithMany()
-                .HasForeignKey(i => i.SchoolId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            builder.Entity<Department>()
-                .HasOne(d => d.School)
-                .WithMany()
-                .HasForeignKey(d => d.SchoolId)
-                .OnDelete(DeleteBehavior.Cascade);
 
             builder.Entity<User>()
                 .HasOne(u => u.Department)

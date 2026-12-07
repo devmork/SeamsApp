@@ -17,10 +17,6 @@ namespace SeamsApp.Models
         public string Course { get; set; } = string.Empty;
         public string? PhotoUrl { get; set; }
 
-        /// <summary>The school inferred from the applicant's email domain at signup.</summary>
-        public int? SchoolId { get; set; }
-        public virtual School? School { get; set; }
-
         [Range(0, 3)]
         public int Status { get; set; }
 

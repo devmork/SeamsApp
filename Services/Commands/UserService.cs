@@ -30,20 +30,8 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<UserResponse>> GetAllUsersAsync()
         {
-            var query = _userManager.Users.AsQueryable();
-
-            // A school-bound super admin only ever sees their own school's accounts; the
-            // seeded super admin (bound to no school) sees all. School binding for
-            // super admins disappears with the School tier in #46.
-            var callerId = GetCurrentUserId();
-            if (callerId != null)
-            {
-                var caller = await _userManager.FindByIdAsync(callerId.Value.ToString());
-                if (caller?.SchoolId is int schoolId)
-                    query = query.Where(u => u.SchoolId == schoolId);
-            }
-
-            var users = await query.OrderBy(u => u.Email).ToListAsync();
+            var users = await _userManager.Users
+                .OrderBy(u => u.Email).ToListAsync();
 
             var responses = new List<UserResponse>(users.Count);
             foreach (var user in users)
@@ -79,16 +67,8 @@ namespace SeamsApp.Services.Commands
             if (await _userManager.FindByEmailAsync(request.Email) != null)
                 throw new InvalidOperationException($"A user with email '{request.Email}' already exists.");
 
-            // Every creatable account belongs to exactly one school (until #46
-            // deletes the School tier); the super admin seat itself is seeded only.
-            if (request.SchoolId is not > 0)
-                throw new InvalidOperationException("SchoolId is required for this role.");
-            if (!await _dbContext.Schools.AnyAsync(s => s.SchoolId == request.SchoolId))
-                throw new InvalidOperationException($"School '{request.SchoolId}' does not exist.");
-            int? schoolId = request.SchoolId;
-
-            // Department admins must be attached to one department of their school, and
-            // a department has exactly one admin.
+            // Department admins must be attached to one department, and a department
+            // has exactly one admin.
             int? departmentId = null;
             if (normalizedRole == Roles.DepartmentAdmin)
             {
@@ -98,8 +78,6 @@ namespace SeamsApp.Services.Commands
                     .FirstOrDefaultAsync(d => d.DepartmentId == request.DepartmentId);
                 if (department == null)
                     throw new InvalidOperationException($"Department '{request.DepartmentId}' does not exist.");
-                if (department.SchoolId != schoolId)
-                    throw new InvalidOperationException("The department does not belong to the chosen school.");
                 if (await HasDepartmentAdminAsync(department.DepartmentId))
                     throw new InvalidOperationException("This department already has an admin.");
                 departmentId = department.DepartmentId;
@@ -111,7 +89,6 @@ namespace SeamsApp.Services.Commands
                 Email = request.Email,
                 EmailConfirmed = true,
                 IsActive = 1,
-                SchoolId = schoolId,
                 DepartmentId = departmentId,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
@@ -178,10 +155,8 @@ namespace SeamsApp.Services.Commands
         }
 
         /// <summary>
-        /// A super admin deactivates/reactivates accounts. A school-bound super admin is
-        /// limited to their own school (interim, until #46); the seeded super admin,
-        /// bound to no school, may act on any account. Never themselves, never a super
-        /// admin account. Role changes are not part of this.
+        /// A super admin deactivates/reactivates any account. Never themselves, never a
+        /// super admin account. Role changes are not part of this.
         /// </summary>
         public async Task<UserResponse?> SetActiveAsync(int userId, int active)
         {
@@ -197,8 +172,6 @@ namespace SeamsApp.Services.Commands
                 throw new InvalidOperationException("You cannot change your own account status.");
             if (await _userManager.IsInRoleAsync(target, Roles.SuperAdmin))
                 throw new InvalidOperationException("A super admin account cannot be deactivated.");
-            if (caller.SchoolId != null && target.SchoolId != caller.SchoolId)
-                throw new InvalidOperationException("This account belongs to another school.");
 
             target.IsActive = active;
             target.UpdatedAt = DateTime.UtcNow;
@@ -221,7 +194,6 @@ namespace SeamsApp.Services.Commands
                 Email = user.Email,
                 IsActive = user.IsActive,
                 Role = roles.FirstOrDefault(),
-                SchoolId = user.SchoolId,
                 DepartmentId = user.DepartmentId
             };
         }

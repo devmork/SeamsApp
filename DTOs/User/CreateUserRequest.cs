@@ -16,10 +16,7 @@ namespace SeamsApp.DTOs.User
         [MaxLength(50)]
         public string Role { get; set; } = string.Empty;
 
-        /// <summary>The school to bind the account to. Required for every creatable role.</summary>
-        public int? SchoolId { get; set; }
-
-        /// <summary>Required when the role is department_admin; must belong to the same school.</summary>
+        /// <summary>Required when the role is department_admin.</summary>
         public int? DepartmentId { get; set; }
     }
 }
