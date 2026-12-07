@@ -70,7 +70,8 @@ public class ScopingTests
     private static async Task<(int EventId, int AttendanceId)> CreateEventWithOpenSessionAsync(
         SeamsWebApplicationFactory app, ApiSession departmentAdmin, string title)
     {
-        var now = DateTime.UtcNow;
+        // The SPA sends naive local wall-clock times, so the fixture does too.
+        var now = DateTime.Now;
         var eventResponse = await departmentAdmin.Client.PostAsJsonAsync("/api/event", new
         {
             title,
@@ -254,5 +255,52 @@ public class ScopingTests
         var otherToken = (await otherQr.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
         var foreignScan = await student.Client.PostAsJsonAsync("/api/attendance-record/scan", new { token = otherToken });
         Assert.Equal(HttpStatusCode.Conflict, foreignScan.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_session_inside_its_time_window_is_ongoing_in_the_students_history()
+    {
+        using var app = await NewAppAsync();
+        var ceo = await app.LoginAsCeoAsync();
+        var world = await CreateDepartmentWorldAsync(app, ceo, $"Live-{Guid.NewGuid():N}");
+
+        // The SPA sends naive local wall-clock times (no offset), so mirror that exactly.
+        var now = DateTime.Now;
+        (await world.DepartmentAdmin.Client.PostAsJsonAsync("/api/event", new
+        {
+            title = "Live Event",
+            startDate = now.AddDays(-1),
+            endDate = now.AddDays(1),
+            targetYearLevels = Array.Empty<string>()
+        })).EnsureSuccessStatusCode();
+        var eventId = (await (await world.DepartmentAdmin.GetAsync("/api/event")).Content
+                .ReadFromJsonAsync<JsonElement>())
+            .EnumerateArray().Single(e => e.GetProperty("title").GetString() == "Live Event")
+            .GetProperty("eventId").GetInt32();
+
+        (await world.DepartmentAdmin.Client.PostAsJsonAsync($"/api/attendance/{eventId}", new
+        {
+            title = "Live session",
+            date = now.ToString("yyyy-MM-dd"),
+            session = "Morning",
+            logType = "IN",
+            startTime = now.AddMinutes(-10).ToString("yyyy-MM-ddTHH:mm:ss"),
+            endTime = now.AddMinutes(30).ToString("yyyy-MM-ddTHH:mm:ss")
+        })).EnsureSuccessStatusCode();
+
+        var domain = (await ceo.GetAsync("/api/school")).Content
+            .ReadFromJsonAsync<JsonElement>().Result
+            .EnumerateArray().Single(s => s.GetProperty("schoolId").GetInt32() == world.SchoolId)
+            .GetProperty("emailDomains").EnumerateArray().First().GetString()!;
+        var student = await CreateStudentAsync(app, domain, world.SchoolAdmin);
+
+        var history = await student.GetAsync("/api/attendance-record/me");
+        Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+        var sessions = (await history.Content.ReadFromJsonAsync<JsonElement>())
+            .EnumerateArray()
+            .SelectMany(g => g.GetProperty("sessions").EnumerateArray())
+            .ToList();
+        var live = Assert.Single(sessions);
+        Assert.Equal(3, live.GetProperty("status").GetInt32()); // 3 = ongoing
     }
 }

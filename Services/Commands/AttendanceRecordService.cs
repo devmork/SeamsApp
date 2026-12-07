@@ -144,7 +144,9 @@ namespace SeamsApp.Services.Commands
                 return Enumerable.Empty<EventAttendanceGroupResponse>();
             }
 
-            var now = DateTime.UtcNow;
+            // Session windows are naive local wall-clock times (the SPA sends
+            // "date T time" with no offset), so they must be compared with local time.
+            var now = DateTime.Now;
             var studentYearLevel = student.YearLevel?.Trim();
 
             // A student belongs to a school, not a department: they see sessions from
@@ -196,7 +198,10 @@ namespace SeamsApp.Services.Commands
                                 Session = a.Session,
                                 StartTime = a.StartTime,
                                 EndTime = a.EndTime,
-                                Status = record != null ? 1 : (now < a.EndTime ? 2 : 0),
+                                Status = record != null ? 1
+                                    : now < a.StartTime ? 2   // upcoming
+                                    : now <= a.EndTime ? 3    // ongoing
+                                    : 0,                      // ended without a record
                             };
                         })
                         .ToList(),

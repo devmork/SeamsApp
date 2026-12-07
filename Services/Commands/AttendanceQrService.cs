@@ -86,8 +86,9 @@ namespace SeamsApp.Services.Commands
                 throw new InvalidOperationException("The event for this session is not active.");
 
             // Same attendance window that governs the session: students may only log in
-            // between the session's StartTime and EndTime.
-            var now = DateTime.UtcNow;
+            // between the session's StartTime and EndTime. Session times are naive local
+            // wall-clock values (the SPA sends no offset), so compare against local time.
+            var now = DateTime.Now;
             if (now < attendance.StartTime)
                 throw new InvalidOperationException("Attendance is not open yet.");
 

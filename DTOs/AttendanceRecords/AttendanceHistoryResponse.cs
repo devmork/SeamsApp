@@ -7,7 +7,7 @@ namespace SeamsApp.DTOs.AttendanceRecords
         public string? Session { get; set; }
         public DateTime StartTime { get; set; }
         public DateTime EndTime { get; set; }
-        public int Status { get; set; } // 0 = Absent, 1 = Present
+        public int Status { get; set; } // 0 = Absent, 1 = Present, 2 = Upcoming, 3 = Ongoing
     }
 
     public class EventAttendanceGroupResponse
