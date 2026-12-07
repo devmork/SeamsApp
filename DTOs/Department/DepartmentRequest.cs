@@ -15,6 +15,13 @@ namespace SeamsApp.DTOs.Department
         [Required(ErrorMessage = "Admin email is required.")]
         [EmailAddress(ErrorMessage = "Invalid admin email address.")]
         public string AdminEmail { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The school the department belongs to. Required only when the acting super
+        /// admin is bound to no school (the seeded seat, interim until the School tier
+        /// is deleted in #46); a school-bound super admin's school is used instead.
+        /// </summary>
+        public int? SchoolId { get; set; }
     }
 
     public class UpdateDepartmentRequest

@@ -29,10 +29,16 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<DepartmentResponse>> GetAllAsync()
         {
+            // A school-bound super admin sees only their school's departments; the
+            // seeded super admin (bound to no school) sees all of them. The school
+            // scoping itself disappears with the School tier in #46.
             var schoolId = await GetCallerSchoolIdAsync();
 
-            var departments = await _dbContext.Departments
-                .Where(d => d.SchoolId == schoolId)
+            var query = _dbContext.Departments.AsQueryable();
+            if (schoolId != null)
+                query = query.Where(d => d.SchoolId == schoolId);
+
+            var departments = await query
                 .OrderBy(d => d.Name)
                 .ToListAsync();
 
@@ -45,8 +51,15 @@ namespace SeamsApp.Services.Commands
 
         public async Task<DepartmentResponse> CreateAsync(CreateDepartmentRequest request)
         {
-            var schoolId = await GetCallerSchoolIdAsync()
-                ?? throw new InvalidOperationException("You are not assigned to a school.");
+            // The department belongs to the caller's school, or — for the school-less
+            // seeded super admin — to the school named in the request (interim until
+            // #46 drops Department.SchoolId).
+            var schoolId = await GetCallerSchoolIdAsync() ?? request.SchoolId;
+            if (schoolId is not > 0)
+                throw new InvalidOperationException(
+                    "SchoolId is required: the acting super admin is not assigned to a school.");
+            if (!await _dbContext.Schools.AnyAsync(s => s.SchoolId == schoolId))
+                throw new InvalidOperationException($"School '{schoolId}' does not exist.");
 
             var name = request.Name.Trim();
             if (name.Length == 0)
@@ -67,7 +80,7 @@ namespace SeamsApp.Services.Commands
             {
                 department = new Department
                 {
-                    SchoolId = schoolId,
+                    SchoolId = schoolId.Value,
                     Name = name,
                     Description = request.Description?.Trim(),
                     Status = 1
@@ -112,8 +125,11 @@ namespace SeamsApp.Services.Commands
         public async Task<DepartmentResponse?> UpdateAsync(int departmentId, UpdateDepartmentRequest request)
         {
             var schoolId = await GetCallerSchoolIdAsync();
-            var department = await _dbContext.Departments
-                .FirstOrDefaultAsync(d => d.DepartmentId == departmentId && d.SchoolId == schoolId);
+            var query = _dbContext.Departments.AsQueryable();
+            if (schoolId != null)
+                query = query.Where(d => d.SchoolId == schoolId);
+            var department = await query
+                .FirstOrDefaultAsync(d => d.DepartmentId == departmentId);
             if (department == null) return null;
 
             if (request.Name != null)
@@ -122,7 +138,7 @@ namespace SeamsApp.Services.Commands
                 if (name.Length == 0)
                     throw new InvalidOperationException("Department name cannot be empty.");
                 if (await _dbContext.Departments.AnyAsync(d =>
-                        d.SchoolId == schoolId && d.Name == name && d.DepartmentId != departmentId))
+                        d.SchoolId == department.SchoolId && d.Name == name && d.DepartmentId != departmentId))
                     throw new InvalidOperationException($"A department named '{name}' already exists in this school.");
                 department.Name = name;
             }
@@ -137,8 +153,11 @@ namespace SeamsApp.Services.Commands
         public async Task DeleteAsync(int departmentId)
         {
             var schoolId = await GetCallerSchoolIdAsync();
-            var department = await _dbContext.Departments
-                .FirstOrDefaultAsync(d => d.DepartmentId == departmentId && d.SchoolId == schoolId)
+            var query = _dbContext.Departments.AsQueryable();
+            if (schoolId != null)
+                query = query.Where(d => d.SchoolId == schoolId);
+            var department = await query
+                .FirstOrDefaultAsync(d => d.DepartmentId == departmentId)
                 ?? throw new InvalidOperationException($"Department '{departmentId}' does not exist.");
 
             var hasPeople = await _dbContext.Users.AnyAsync(u => u.DepartmentId == departmentId);

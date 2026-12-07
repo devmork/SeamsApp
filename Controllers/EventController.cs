@@ -21,7 +21,7 @@ namespace SeamsApp.Controllers
 
         [HttpGet]
         [OutputCache(PolicyName = "PerUser")]
-        [Authorize(Roles = "department_admin,officer")]
+        [Authorize(Roles = "department_admin,department_officer")]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]

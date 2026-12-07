@@ -19,14 +19,14 @@ public class SmokeTests : IClassFixture<SeamsWebApplicationFactory>
     }
 
     [Fact]
-    public async Task Seeded_ceo_can_login_and_read_current_user()
+    public async Task Seeded_super_admin_can_login_and_read_current_user()
     {
         await _factory.InitializeAsync();
         var session = _factory.CreateSession();
 
         var login = await session.LoginAsync(
-            SeamsWebApplicationFactory.CeoEmail,
-            SeamsWebApplicationFactory.CeoPassword);
+            SeamsWebApplicationFactory.SuperAdminEmail,
+            SeamsWebApplicationFactory.SuperAdminPassword);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
         var me = await session.GetAsync("/api/auth/me");
@@ -34,14 +34,14 @@ public class SmokeTests : IClassFixture<SeamsWebApplicationFactory>
 
         var body = await me.Content.ReadFromJsonAsync<LoginResponse>();
         Assert.NotNull(body);
-        Assert.Equal(Roles.Ceo, body!.Role);
-        Assert.Equal(SeamsWebApplicationFactory.CeoEmail, body.Email);
+        Assert.Equal(Roles.SuperAdmin, body!.Role);
+        Assert.Equal(SeamsWebApplicationFactory.SuperAdminEmail, body.Email);
     }
 
     [Theory]
-    [InlineData(Roles.SchoolAdmin)]
+    [InlineData(Roles.SuperAdmin)]
     [InlineData(Roles.DepartmentAdmin)]
-    [InlineData(Roles.Officer)]
+    [InlineData(Roles.DepartmentOfficer)]
     [InlineData(Roles.Student)]
     public async Task Account_created_under_new_role_name_can_login_and_read_current_user(string role)
     {

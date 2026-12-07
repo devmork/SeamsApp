@@ -6,10 +6,9 @@ namespace SeamsApp.Utilities
     /// </summary>
     public static class Roles
     {
-        public const string Ceo = "ceo";
-        public const string SchoolAdmin = "school_admin";
+        public const string SuperAdmin = "super_admin";
         public const string DepartmentAdmin = "department_admin";
-        public const string Officer = "officer";
+        public const string DepartmentOfficer = "department_officer";
         public const string Student = "student";
     }
 }

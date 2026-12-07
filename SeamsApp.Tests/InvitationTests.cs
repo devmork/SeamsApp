@@ -23,10 +23,10 @@ public class InvitationTests
         return factory;
     }
 
-    private static async Task<(int SchoolId, string AdminEmail)> RegisterSchoolAsync(ApiSession ceo)
+    private static async Task<(int SchoolId, string AdminEmail)> RegisterSchoolAsync(ApiSession superAdmin)
     {
         var adminEmail = $"admin-{Guid.NewGuid():N}@test.local";
-        var response = await ceo.Client.PostAsJsonAsync("/api/school", new
+        var response = await superAdmin.Client.PostAsJsonAsync("/api/school", new
         {
             name = $"School {Guid.NewGuid():N}",
             emailDomains = new[] { $"d{Guid.NewGuid():N}.local" },
@@ -46,11 +46,11 @@ public class InvitationTests
                 .Split("token=")[1]);
 
     [Fact]
-    public async Task Registering_a_school_emails_an_invitation_that_creates_a_loggable_school_admin()
+    public async Task Registering_a_school_emails_an_invitation_that_creates_a_loggable_super_admin()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var (_, adminEmail) = await RegisterSchoolAsync(ceo);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var (_, adminEmail) = await RegisterSchoolAsync(superAdmin);
 
         var token = LastTokenFor(app, adminEmail);
         Assert.NotEmpty(token);
@@ -63,15 +63,15 @@ public class InvitationTests
         Assert.Equal(HttpStatusCode.OK, (await session.LoginAsync(adminEmail, Password)).StatusCode);
         var me = await session.GetAsync("/api/auth/me");
         var body = await me.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(Roles.SchoolAdmin, body.GetProperty("role").GetString());
+        Assert.Equal(Roles.SuperAdmin, body.GetProperty("role").GetString());
     }
 
     [Fact]
     public async Task An_invitation_is_single_use()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var (_, adminEmail) = await RegisterSchoolAsync(ceo);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var (_, adminEmail) = await RegisterSchoolAsync(superAdmin);
         var token = LastTokenFor(app, adminEmail);
 
         var first = await app.CreateSession().PostAsJsonAsync(
@@ -87,8 +87,8 @@ public class InvitationTests
     public async Task An_expired_invitation_is_refused()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var (_, adminEmail) = await RegisterSchoolAsync(ceo);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var (_, adminEmail) = await RegisterSchoolAsync(superAdmin);
         var token = LastTokenFor(app, adminEmail);
 
         // Arrange: expire the invitation in the database (there is no way to travel in
@@ -110,11 +110,11 @@ public class InvitationTests
     public async Task Reinviting_replaces_the_outstanding_token()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var (schoolId, adminEmail) = await RegisterSchoolAsync(ceo);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var (schoolId, adminEmail) = await RegisterSchoolAsync(superAdmin);
         var oldToken = LastTokenFor(app, adminEmail);
 
-        var reissue = await ceo.Client.PostAsJsonAsync(
+        var reissue = await superAdmin.Client.PostAsJsonAsync(
             $"/api/school/{schoolId}/invitation", new { email = adminEmail });
         Assert.Equal(HttpStatusCode.NoContent, reissue.StatusCode);
         var newToken = LastTokenFor(app, adminEmail);
@@ -130,17 +130,17 @@ public class InvitationTests
     }
 
     [Fact]
-    public async Task The_ceo_cannot_create_a_school_admin_directly()
+    public async Task The_super_admin_cannot_create_a_super_admin_directly()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
         var schoolId = await app.EnsureSchoolAsync();
 
-        var create = await ceo.Client.PostAsJsonAsync("/api/user", new
+        var create = await superAdmin.Client.PostAsJsonAsync("/api/user", new
         {
             email = $"direct-{Guid.NewGuid():N}@test.local",
             password = Password,
-            role = Roles.SchoolAdmin,
+            role = Roles.SuperAdmin,
             schoolId
         });
         Assert.Equal(HttpStatusCode.Conflict, create.StatusCode);

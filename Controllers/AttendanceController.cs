@@ -24,7 +24,7 @@ namespace SeamsApp.Controllers
             _attendanceQrService = attendanceQrService;
         }
 
-        [Authorize(Roles = "department_admin,officer,student")]
+        [Authorize(Roles = "department_admin,department_officer,student")]
         [HttpGet]
         [ProducesResponseType(typeof(AttendanceResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -54,7 +54,7 @@ namespace SeamsApp.Controllers
             return Ok(attendance);
         }
 
-        [Authorize(Roles = "department_admin,officer")]
+        [Authorize(Roles = "department_admin,department_officer")]
         [HttpGet("{attendanceId:int}/qr")]
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [ProducesResponseType(typeof(AttendanceQrResponse), StatusCodes.Status200OK)]
@@ -73,7 +73,7 @@ namespace SeamsApp.Controllers
 
 
         [HttpGet("event/{eventId}")]
-        [Authorize(Roles = "department_admin,officer")]
+        [Authorize(Roles = "department_admin,department_officer")]
         [ProducesResponseType(typeof(IEnumerable<AttendanceResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]

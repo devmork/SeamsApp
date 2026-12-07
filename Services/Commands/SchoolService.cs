@@ -145,7 +145,7 @@ namespace SeamsApp.Services.Commands
             var adminEmail = await (from u in _dbContext.Users
                                     join ur in _dbContext.UserRoles on u.Id equals ur.UserId
                                     join r in _dbContext.Roles on ur.RoleId equals r.Id
-                                    where u.SchoolId == schoolId && r.Name == Roles.SchoolAdmin
+                                    where u.SchoolId == schoolId && r.Name == Roles.SuperAdmin
                                     select u.Email).FirstOrDefaultAsync();
             if (adminEmail != null) return adminEmail;
 

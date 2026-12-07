@@ -91,7 +91,9 @@ namespace SeamsApp.Services.Commands
                 throw new InvalidOperationException(
                     $"Failed to create the account: {string.Join("; ", result.Errors.Select(e => e.Description))}");
 
-            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, user, Roles.SchoolAdmin);
+            // School invitations still exist until the School tier is deleted (#46); the
+            // accepted account is a school-bound super admin in the interim.
+            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, user, Roles.SuperAdmin);
 
             invitation.AcceptedAt = DateTime.UtcNow;
             await _dbContext.SaveChangesAsync();

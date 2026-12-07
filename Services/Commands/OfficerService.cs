@@ -56,9 +56,9 @@ namespace SeamsApp.Services.Commands
                 throw new InvalidOperationException(
                     $"Failed to create the officer: {string.Join("; ", created.Errors.Select(e => e.Description))}");
 
-            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, officer, Roles.Officer);
+            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, officer, Roles.DepartmentOfficer);
 
-            await _emailService.SendAccountCreatedEmailAsync(normalized, "officer", tempPassword);
+            await _emailService.SendAccountCreatedEmailAsync(normalized, "department officer", tempPassword);
 
             return officer.Id;
         }
@@ -69,7 +69,7 @@ namespace SeamsApp.Services.Commands
             if (user == null)
                 return 0;
 
-            if (await _userManager.IsInRoleAsync(user, Roles.Officer))
+            if (await _userManager.IsInRoleAsync(user, Roles.DepartmentOfficer))
                 return user.Id;
 
             // Officers belong to the acting department admin's department. An officer is
@@ -85,7 +85,7 @@ namespace SeamsApp.Services.Commands
             }
 
             // Single-role app: promoting replaces any existing role (e.g. student).
-            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, user, Roles.Officer);
+            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, user, Roles.DepartmentOfficer);
 
             return user.Id;
         }
@@ -96,7 +96,7 @@ namespace SeamsApp.Services.Commands
             if (user == null)
                 return 0;
 
-            if (!await _userManager.IsInRoleAsync(user, Roles.Officer))
+            if (!await _userManager.IsInRoleAsync(user, Roles.DepartmentOfficer))
                 return 0;
 
             // Demoted officers fall back to the student role and leave their department:
@@ -113,7 +113,7 @@ namespace SeamsApp.Services.Commands
             var acting = await _userManager.FindByIdAsync(actingId.ToString());
             var departmentId = acting?.DepartmentId;
 
-            var users = await _userManager.GetUsersInRoleAsync(Roles.Officer);
+            var users = await _userManager.GetUsersInRoleAsync(Roles.DepartmentOfficer);
             if (departmentId != null)
                 users = users.Where(u => u.DepartmentId == departmentId).ToList();
             if (users.Count == 0)

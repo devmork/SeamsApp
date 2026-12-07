@@ -32,7 +32,9 @@ namespace SeamsApp.Services.Commands
         {
             var query = _userManager.Users.AsQueryable();
 
-            // A school admin only ever sees their own school's accounts; the ceo sees all.
+            // A school-bound super admin only ever sees their own school's accounts; the
+            // seeded super admin (bound to no school) sees all. School binding for
+            // super admins disappears with the School tier in #46.
             var callerId = GetCurrentUserId();
             if (callerId != null)
             {
@@ -64,39 +66,26 @@ namespace SeamsApp.Services.Commands
             if (!await _roleManager.RoleExistsAsync(normalizedRole))
                 throw new InvalidOperationException($"Role '{normalizedRole}' does not exist.");
 
-            // The ceo seat is fixed: one seeded account, never created or assigned.
-            if (normalizedRole == Roles.Ceo)
-                throw new InvalidOperationException("The ceo seat is fixed and cannot be assigned.");
+            // The super admin seat is fixed: one seeded account, never created or assigned.
+            if (normalizedRole == Roles.SuperAdmin)
+                throw new InvalidOperationException("The super admin seat is fixed and cannot be assigned.");
 
-            // School admins are born only by accepting an invitation.
-            if (normalizedRole == Roles.SchoolAdmin)
-                throw new InvalidOperationException(
-                    "School admin accounts are created through invitations, not directly.");
-
-            // School admins may only create department admin accounts; ceo can create any role.
+            // Only a super admin may create users (the two former admin seats'
+            // narrowing collapses into the single super admin actor).
             var httpContext = _httpContextAccessor.HttpContext;
-            var isCeo = httpContext?.User?.IsInRole(Roles.Ceo) == true;
-            if (!isCeo)
-            {
-                if (httpContext?.User?.IsInRole(Roles.SchoolAdmin) != true)
-                    throw new InvalidOperationException("You are not allowed to create users.");
-                if (normalizedRole != Roles.DepartmentAdmin)
-                    throw new InvalidOperationException("School admins can only create department admin accounts.");
-            }
+            if (httpContext?.User?.IsInRole(Roles.SuperAdmin) != true)
+                throw new InvalidOperationException("You are not allowed to create users.");
 
             if (await _userManager.FindByEmailAsync(request.Email) != null)
                 throw new InvalidOperationException($"A user with email '{request.Email}' already exists.");
 
-            // Every account except the ceo belongs to exactly one school.
-            int? schoolId = null;
-            if (normalizedRole != Roles.Ceo)
-            {
-                if (request.SchoolId is not > 0)
-                    throw new InvalidOperationException("SchoolId is required for this role.");
-                if (!await _dbContext.Schools.AnyAsync(s => s.SchoolId == request.SchoolId))
-                    throw new InvalidOperationException($"School '{request.SchoolId}' does not exist.");
-                schoolId = request.SchoolId;
-            }
+            // Every creatable account belongs to exactly one school (until #46
+            // deletes the School tier); the super admin seat itself is seeded only.
+            if (request.SchoolId is not > 0)
+                throw new InvalidOperationException("SchoolId is required for this role.");
+            if (!await _dbContext.Schools.AnyAsync(s => s.SchoolId == request.SchoolId))
+                throw new InvalidOperationException($"School '{request.SchoolId}' does not exist.");
+            int? schoolId = request.SchoolId;
 
             // Department admins must be attached to one department of their school, and
             // a department has exactly one admin.
@@ -147,25 +136,14 @@ namespace SeamsApp.Services.Commands
             if (!await _roleManager.RoleExistsAsync(normalizedRole))
                 throw new InvalidOperationException($"Role '{normalizedRole}' does not exist.");
 
-            // The ceo seat is fixed: one seeded account, never created or assigned.
-            if (normalizedRole == Roles.Ceo)
-                throw new InvalidOperationException("The ceo seat is fixed and cannot be assigned.");
+            // The super admin seat is fixed: one seeded account, never created or assigned.
+            if (normalizedRole == Roles.SuperAdmin)
+                throw new InvalidOperationException("The super admin seat is fixed and cannot be assigned.");
 
-            // School admins are born only by accepting an invitation.
-            if (normalizedRole == Roles.SchoolAdmin)
-                throw new InvalidOperationException(
-                    "School admin accounts are created through invitations, not directly.");
-
-            // School admins may only assign the department admin role; ceo can assign any role.
+            // Only a super admin may assign roles.
             var httpContext = _httpContextAccessor.HttpContext;
-            var isCeo = httpContext?.User?.IsInRole(Roles.Ceo) == true;
-            if (!isCeo)
-            {
-                if (httpContext?.User?.IsInRole(Roles.SchoolAdmin) != true)
-                    throw new InvalidOperationException("You are not allowed to assign roles.");
-                if (normalizedRole != Roles.DepartmentAdmin)
-                    throw new InvalidOperationException("School admins can only assign the department admin role.");
-            }
+            if (httpContext?.User?.IsInRole(Roles.SuperAdmin) != true)
+                throw new InvalidOperationException("You are not allowed to assign roles.");
 
             var user = await _userManager.FindByIdAsync(userId.ToString());
             if (user == null) return null;
@@ -185,9 +163,9 @@ namespace SeamsApp.Services.Commands
             if (!await _userManager.IsInRoleAsync(user, normalizedRole))
                 return await ToResponseAsync(user);
 
-            // The ceo seat is fixed and never removable.
-            if (normalizedRole == Roles.Ceo)
-                throw new InvalidOperationException("The ceo seat is fixed and cannot be removed.");
+            // The super admin seat is fixed and never removable.
+            if (normalizedRole == Roles.SuperAdmin)
+                throw new InvalidOperationException("The super admin seat is fixed and cannot be removed.");
 
             var result = await _userManager.RemoveFromRoleAsync(user, normalizedRole);
             if (!result.Succeeded)
@@ -200,25 +178,26 @@ namespace SeamsApp.Services.Commands
         }
 
         /// <summary>
-        /// A school admin deactivates/reactivates accounts of their own school. Never
-        /// themselves, never the ceo. Role changes are not part of this.
+        /// A super admin deactivates/reactivates accounts. A school-bound super admin is
+        /// limited to their own school (interim, until #46); the seeded super admin,
+        /// bound to no school, may act on any account. Never themselves, never a super
+        /// admin account. Role changes are not part of this.
         /// </summary>
         public async Task<UserResponse?> SetActiveAsync(int userId, int active)
         {
             var callerId = GetCurrentUserId()
                 ?? throw new InvalidOperationException("You are not authenticated.");
-            var caller = await _userManager.FindByIdAsync(callerId.ToString());
-            if (caller?.SchoolId == null)
-                throw new InvalidOperationException("You are not assigned to a school.");
+            var caller = await _userManager.FindByIdAsync(callerId.ToString())
+                ?? throw new InvalidOperationException("You are not authenticated.");
 
             var target = await _userManager.FindByIdAsync(userId.ToString());
             if (target == null) return null;
 
             if (target.Id == caller.Id)
                 throw new InvalidOperationException("You cannot change your own account status.");
-            if (await _userManager.IsInRoleAsync(target, Roles.Ceo))
-                throw new InvalidOperationException("The ceo account cannot be deactivated.");
-            if (target.SchoolId != caller.SchoolId)
+            if (await _userManager.IsInRoleAsync(target, Roles.SuperAdmin))
+                throw new InvalidOperationException("A super admin account cannot be deactivated.");
+            if (caller.SchoolId != null && target.SchoolId != caller.SchoolId)
                 throw new InvalidOperationException("This account belongs to another school.");
 
             target.IsActive = active;

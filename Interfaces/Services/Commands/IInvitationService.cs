@@ -10,7 +10,7 @@ namespace SeamsApp.Interfaces.Services.Commands
         /// <summary>Consumes the token: creates the school admin account with the chosen password.</summary>
         Task AcceptAsync(string token, string password);
 
-        /// <summary>CEO re-invite: replaces any outstanding invitation for the school and emails a new link.</summary>
+        /// <summary>Super admin re-invite: replaces any outstanding invitation for the school and emails a new link.</summary>
         Task ReissueAsync(int schoolId, string email);
     }
 }

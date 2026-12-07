@@ -1,8 +1,8 @@
 namespace SeamsApp.Models
 {
     /// <summary>
-    /// One school on the platform, registered by the CEO. Holds one subscription and
-    /// contains departments. Every non-CEO account belongs to exactly one school.
+    /// One school on the platform, registered by the super admin. Holds one subscription
+    /// and contains departments. Every non-super-admin account belongs to exactly one school.
     /// </summary>
     public class School
     {

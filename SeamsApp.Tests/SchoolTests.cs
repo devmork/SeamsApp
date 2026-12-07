@@ -6,7 +6,7 @@ using SeamsApp.Utilities;
 namespace SeamsApp.Tests;
 
 /// <summary>
-/// Behavior of the CEO's school and subscription management and the login
+/// Behavior of the super admin's school and subscription management and the login
 /// enforcement it drives. Every test gets a fresh factory (fresh database) so
 /// subscription state never leaks between tests.
 /// </summary>
@@ -19,9 +19,9 @@ public class SchoolTests
         return factory;
     }
 
-    private static async Task<int> RegisterSchoolAsync(ApiSession ceo, params string[] domains)
+    private static async Task<int> RegisterSchoolAsync(ApiSession superAdmin, params string[] domains)
     {
-        var response = await ceo.Client.PostAsJsonAsync("/api/school", new
+        var response = await superAdmin.Client.PostAsJsonAsync("/api/school", new
         {
             name = $"School {Guid.NewGuid():N}",
             emailDomains = domains.Length > 0 ? domains : new[] { $"school-{Guid.NewGuid():N}.local" },
@@ -33,11 +33,11 @@ public class SchoolTests
     }
 
     private static async Task<(string Email, string Password)> CreateUserInSchoolAsync(
-        ApiSession ceo, int schoolId, string role)
+        ApiSession superAdmin, int schoolId, string role)
     {
         var email = $"{role}-{Guid.NewGuid():N}@test.local";
         const string password = "Test-User123!";
-        var create = await ceo.Client.PostAsJsonAsync("/api/user", new { email, password, role, schoolId });
+        var create = await superAdmin.Client.PostAsJsonAsync("/api/user", new { email, password, role, schoolId });
         create.EnsureSuccessStatusCode();
         return (email, password);
     }
@@ -46,11 +46,11 @@ public class SchoolTests
     public async Task Registering_a_school_creates_it_with_an_active_subscription()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
 
-        var schoolId = await RegisterSchoolAsync(ceo, "alpha.local");
+        var schoolId = await RegisterSchoolAsync(superAdmin, "alpha.local");
 
-        var list = await ceo.GetAsync("/api/school");
+        var list = await superAdmin.GetAsync("/api/school");
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         var schools = await list.Content.ReadFromJsonAsync<JsonElement>();
         var school = schools.EnumerateArray().Single(s => s.GetProperty("schoolId").GetInt32() == schoolId);
@@ -63,11 +63,11 @@ public class SchoolTests
     public async Task A_domain_already_used_by_another_school_is_rejected()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
 
-        await RegisterSchoolAsync(ceo, "shared.local");
+        await RegisterSchoolAsync(superAdmin, "shared.local");
 
-        var second = await ceo.Client.PostAsJsonAsync("/api/school", new
+        var second = await superAdmin.Client.PostAsJsonAsync("/api/school", new
         {
             name = "Second School",
             emailDomains = new[] { "shared.local" },
@@ -77,15 +77,15 @@ public class SchoolTests
     }
 
     [Fact]
-    public async Task A_non_ceo_cannot_use_school_management()
+    public async Task A_non_super_admin_cannot_use_school_management()
     {
         using var app = await NewAppAsync();
-        var schoolAdmin = await app.LoginAsRoleAsync(Roles.SchoolAdmin);
+        var departmentOfficer = await app.LoginAsRoleAsync(Roles.DepartmentOfficer);
 
-        var list = await schoolAdmin.GetAsync("/api/school");
+        var list = await departmentOfficer.GetAsync("/api/school");
         Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
 
-        var register = await schoolAdmin.PostAsJsonAsync("/api/school", new
+        var register = await departmentOfficer.PostAsJsonAsync("/api/school", new
         {
             name = "Nope",
             emailDomains = new[] { "nope.local" }
@@ -94,18 +94,18 @@ public class SchoolTests
     }
 
     [Fact]
-    public async Task Suspending_a_schools_subscription_refuses_its_users_at_login_but_not_the_ceo()
+    public async Task Suspending_a_schools_subscription_refuses_its_users_at_login_but_not_the_super_admin()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var schoolId = await RegisterSchoolAsync(ceo);
-        var (email, password) = await CreateUserInSchoolAsync(ceo, schoolId, Roles.Officer);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var schoolId = await RegisterSchoolAsync(superAdmin);
+        var (email, password) = await CreateUserInSchoolAsync(superAdmin, schoolId, Roles.DepartmentOfficer);
 
         // Sanity: the account can log in while active.
         var before = app.CreateSession();
         Assert.Equal(HttpStatusCode.OK, (await before.LoginAsync(email, password)).StatusCode);
 
-        var suspend = await ceo.Client.PatchAsJsonAsync(
+        var suspend = await superAdmin.Client.PatchAsJsonAsync(
             $"/api/school/{schoolId}/subscription", new { status = "suspended" });
         suspend.EnsureSuccessStatusCode();
 
@@ -113,13 +113,13 @@ public class SchoolTests
         var refused = await after.LoginAsync(email, password);
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
 
-        // The CEO is exempt.
-        var ceoAgain = app.CreateSession();
-        Assert.Equal(HttpStatusCode.OK, (await ceoAgain.LoginAsync(
-            SeamsWebApplicationFactory.CeoEmail, SeamsWebApplicationFactory.CeoPassword)).StatusCode);
+        // The super admin is exempt.
+        var superAdminAgain = app.CreateSession();
+        Assert.Equal(HttpStatusCode.OK, (await superAdminAgain.LoginAsync(
+            SeamsWebApplicationFactory.SuperAdminEmail, SeamsWebApplicationFactory.SuperAdminPassword)).StatusCode);
 
         // Reactivating restores access.
-        var reactivate = await ceo.Client.PatchAsJsonAsync(
+        var reactivate = await superAdmin.Client.PatchAsJsonAsync(
             $"/api/school/{schoolId}/subscription", new { status = "active" });
         reactivate.EnsureSuccessStatusCode();
         var restored = app.CreateSession();
@@ -130,11 +130,11 @@ public class SchoolTests
     public async Task Closing_a_school_refuses_its_users_at_login()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var schoolId = await RegisterSchoolAsync(ceo);
-        var (email, password) = await CreateUserInSchoolAsync(ceo, schoolId, Roles.Officer);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var schoolId = await RegisterSchoolAsync(superAdmin);
+        var (email, password) = await CreateUserInSchoolAsync(superAdmin, schoolId, Roles.DepartmentOfficer);
 
-        var close = await ceo.Client.PatchAsJsonAsync($"/api/school/{schoolId}", new { active = 0 });
+        var close = await superAdmin.Client.PatchAsJsonAsync($"/api/school/{schoolId}", new { active = 0 });
         close.EnsureSuccessStatusCode();
 
         var session = app.CreateSession();
@@ -145,27 +145,33 @@ public class SchoolTests
     public async Task An_unknown_subscription_status_is_rejected()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var schoolId = await RegisterSchoolAsync(ceo);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var schoolId = await RegisterSchoolAsync(superAdmin);
 
-        var response = await ceo.Client.PatchAsJsonAsync(
+        var response = await superAdmin.Client.PatchAsJsonAsync(
             $"/api/school/{schoolId}/subscription", new { status = "cancelled" });
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
     [Fact]
-    public async Task The_ceo_cannot_read_operational_data()
+    public async Task The_super_admin_reads_students_but_not_operational_data()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
 
-        foreach (var url in new[] { "/api/student", "/api/attendance", "/api/attendance-record" })
+        // Union seat: the former school-admin student surface is open...
+        Assert.Equal(HttpStatusCode.OK, (await superAdmin.GetAsync("/api/student")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,
+            (await superAdmin.GetAsync("/api/student-application/pending-applications")).StatusCode);
+
+        // ...but neither predecessor could read raw attendance operations.
+        foreach (var url in new[] { "/api/attendance", "/api/attendance-record" })
         {
-            var response = await ceo.GetAsync(url);
+            var response = await superAdmin.GetAsync(url);
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         }
 
-        // The user surface stays open to the CEO.
-        Assert.Equal(HttpStatusCode.OK, (await ceo.GetAsync("/api/user")).StatusCode);
+        // The user surface stays open to the super admin.
+        Assert.Equal(HttpStatusCode.OK, (await superAdmin.GetAsync("/api/user")).StatusCode);
     }
 }

@@ -29,10 +29,11 @@ namespace SeamsApp.Services.Commands
             if (user.IsActive != 1)
                 throw new UnauthorizedAccessException("This account is inactive.");
 
-            // The ceo always keeps access; every other account is bound to a school whose
-            // structural switch and subscription status gate login.
+            // The super admin always keeps access; every other account is bound to a school
+            // whose structural switch and subscription status gate login. (The school gates
+            // themselves are deleted with the School tier in ticket #46.)
             var roles = await _userManager.GetRolesAsync(user);
-            if (!roles.Contains(Roles.Ceo, StringComparer.OrdinalIgnoreCase))
+            if (!roles.Contains(Roles.SuperAdmin, StringComparer.OrdinalIgnoreCase))
             {
                 if (user.SchoolId == null)
                     throw new UnauthorizedAccessException("This account is not assigned to a school.");

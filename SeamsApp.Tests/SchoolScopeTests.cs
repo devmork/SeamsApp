@@ -7,8 +7,8 @@ namespace SeamsApp.Tests;
 
 /// <summary>
 /// Applications belong to the school inferred from the applicant's email domain,
-/// and a school admin only ever sees and reviews their own school's applications.
-/// Each test gets a fresh factory (fresh database).
+/// and a school-bound super admin only ever sees and reviews their own school's
+/// applications. Each test gets a fresh factory (fresh database).
 /// </summary>
 public class SchoolScopeTests
 {
@@ -20,17 +20,18 @@ public class SchoolScopeTests
     }
 
     /// <summary>
-    /// Registers a school and accepts its admin invitation (the only way a school admin
-    /// is born). Returns the logged-in admin, the school id, and the school's domain.
+    /// Registers a school and accepts its invitation (the only way a school-bound
+    /// super admin is born, interim until #46). Returns the logged-in admin, the
+    /// school id, and the school's domain.
     /// </summary>
-    private static async Task<(ApiSession Admin, int SchoolId, string Domain)> CreateSchoolWithAdminAsync(
-        SeamsWebApplicationFactory app, ApiSession ceo)
+    private static async Task<(ApiSession Admin, int SchoolId, string Domain)> CreateSchoolWithSuperAdminAsync(
+        SeamsWebApplicationFactory app, ApiSession superAdmin)
     {
         var domain = $"s{Guid.NewGuid():N}.local";
         var adminEmail = $"sa-{Guid.NewGuid():N}@{domain}";
         const string password = "Test-User123!";
 
-        var response = await ceo.Client.PostAsJsonAsync("/api/school", new
+        var response = await superAdmin.Client.PostAsJsonAsync("/api/school", new
         {
             name = $"School {Guid.NewGuid():N}",
             emailDomains = new[] { domain },
@@ -117,10 +118,10 @@ public class SchoolScopeTests
     public async Task An_application_is_visible_only_in_its_schools_queue()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
 
-        var (adminA, _, domainA) = await CreateSchoolWithAdminAsync(app, ceo);
-        var (adminB, _, _) = await CreateSchoolWithAdminAsync(app, ceo);
+        var (adminA, _, domainA) = await CreateSchoolWithSuperAdminAsync(app, superAdmin);
+        var (adminB, _, _) = await CreateSchoolWithSuperAdminAsync(app, superAdmin);
 
         var applicationId = await SignupAsync(app, domainA, "2024-0002");
 
@@ -132,8 +133,8 @@ public class SchoolScopeTests
     public async Task Approving_creates_a_student_user_bound_to_the_school()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var (admin, _, domain) = await CreateSchoolWithAdminAsync(app, ceo);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var (admin, _, domain) = await CreateSchoolWithSuperAdminAsync(app, superAdmin);
 
         var applicationId = await SignupAsync(app, domain, "2024-0003");
 
@@ -153,12 +154,12 @@ public class SchoolScopeTests
     }
 
     [Fact]
-    public async Task A_school_admin_cannot_approve_another_schools_application()
+    public async Task A_school_bound_super_admin_cannot_approve_another_schools_application()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var (_, _, domainA) = await CreateSchoolWithAdminAsync(app, ceo);
-        var (adminB, _, _) = await CreateSchoolWithAdminAsync(app, ceo);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var (_, _, domainA) = await CreateSchoolWithSuperAdminAsync(app, superAdmin);
+        var (adminB, _, _) = await CreateSchoolWithSuperAdminAsync(app, superAdmin);
 
         var applicationId = await SignupAsync(app, domainA, "2024-0004");
 

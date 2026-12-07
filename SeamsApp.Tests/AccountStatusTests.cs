@@ -6,8 +6,9 @@ using SeamsApp.Utilities;
 namespace SeamsApp.Tests;
 
 /// <summary>
-/// A school admin deactivates and reactivates accounts of their own school, but
-/// never themselves and never the CEO. Role changes stay CEO-only.
+/// A school-bound super admin deactivates and reactivates accounts of their own
+/// school, but never themselves and never a super admin account. Role changes stay
+/// super-admin-only (covered in RoleRuleTests).
 /// </summary>
 public class AccountStatusTests
 {
@@ -20,36 +21,36 @@ public class AccountStatusTests
         return factory;
     }
 
-    private static async Task<(ApiSession Session, int SchoolId)> CreateSchoolAdminAsync(
-        SeamsWebApplicationFactory app, ApiSession ceo)
+    private static async Task<(ApiSession Session, int SchoolId)> CreateInvitedSuperAdminAsync(
+        SeamsWebApplicationFactory app, ApiSession superAdmin)
     {
         var email = $"sa-{Guid.NewGuid():N}@test.local";
-        var schoolId = await app.CreateSchoolAdminAsync(ceo, email, AdminPassword);
+        var schoolId = await app.CreateInvitedSuperAdminAsync(superAdmin, email, AdminPassword);
         var session = app.CreateSession();
         (await session.LoginAsync(email, AdminPassword)).EnsureSuccessStatusCode();
         return (session, schoolId);
     }
 
     [Fact]
-    public async Task A_school_admin_deactivates_and_reactivates_an_account_of_their_school()
+    public async Task A_super_admin_deactivates_and_reactivates_an_account_of_their_school()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var (schoolAdmin, schoolId) = await CreateSchoolAdminAsync(app, ceo);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var (invitedSuperAdmin, schoolId) = await CreateInvitedSuperAdminAsync(app, superAdmin);
 
         var officerEmail = $"off-{Guid.NewGuid():N}@test.local";
-        var create = await ceo.Client.PostAsJsonAsync("/api/user", new
+        var create = await superAdmin.Client.PostAsJsonAsync("/api/user", new
         {
             email = officerEmail,
             password = AdminPassword,
-            role = Roles.Officer,
+            role = Roles.DepartmentOfficer,
             schoolId
         });
         create.EnsureSuccessStatusCode();
         var created = await create.Content.ReadFromJsonAsync<JsonElement>();
         var officerId = created.GetProperty("id").GetInt32();
 
-        var deactivate = await schoolAdmin.Client.PatchAsJsonAsync(
+        var deactivate = await invitedSuperAdmin.Client.PatchAsJsonAsync(
             $"/api/user/{officerId}/status", new { active = 0 });
         Assert.Equal(HttpStatusCode.OK, deactivate.StatusCode);
 
@@ -57,7 +58,7 @@ public class AccountStatusTests
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await refused.LoginAsync(officerEmail, AdminPassword)).StatusCode);
 
-        var reactivate = await schoolAdmin.Client.PatchAsJsonAsync(
+        var reactivate = await invitedSuperAdmin.Client.PatchAsJsonAsync(
             $"/api/user/{officerId}/status", new { active = 1 });
         Assert.Equal(HttpStatusCode.OK, reactivate.StatusCode);
         var restored = app.CreateSession();
@@ -66,42 +67,44 @@ public class AccountStatusTests
     }
 
     [Fact]
-    public async Task A_school_admin_cannot_deactivate_themselves_or_the_ceo()
+    public async Task A_super_admin_cannot_deactivate_themselves_or_the_seeded_super_admin()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var (schoolAdmin, _) = await CreateSchoolAdminAsync(app, ceo);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var (invitedSuperAdmin, _) = await CreateInvitedSuperAdminAsync(app, superAdmin);
 
-        var me = await schoolAdmin.GetAsync("/api/auth/me");
+        var me = await invitedSuperAdmin.GetAsync("/api/auth/me");
         var myId = (await me.Content.ReadFromJsonAsync<JsonElement>())
             .GetProperty("userId").GetInt32();
-        var self = await schoolAdmin.Client.PatchAsJsonAsync(
+        var self = await invitedSuperAdmin.Client.PatchAsJsonAsync(
             $"/api/user/{myId}/status", new { active = 0 });
         Assert.Equal(HttpStatusCode.Conflict, self.StatusCode);
 
-        var ceoUser = await ceo.GetAsync("/api/user");
-        var ceoId = (await ceoUser.Content.ReadFromJsonAsync<JsonElement>())
+        // The seeded super admin is identified by its seeded email: other super
+        // admin accounts (invited, interim) may also exist in the list.
+        var superAdminUser = await superAdmin.GetAsync("/api/user");
+        var seededSuperAdminId = (await superAdminUser.Content.ReadFromJsonAsync<JsonElement>())
             .EnumerateArray()
-            .Single(u => u.GetProperty("role").GetString() == Roles.Ceo)
+            .Single(u => u.GetProperty("email").GetString() == SeamsWebApplicationFactory.SuperAdminEmail)
             .GetProperty("id").GetInt32();
-        var ceoTarget = await schoolAdmin.Client.PatchAsJsonAsync(
-            $"/api/user/{ceoId}/status", new { active = 0 });
-        Assert.Equal(HttpStatusCode.Conflict, ceoTarget.StatusCode);
+        var superAdminTarget = await invitedSuperAdmin.Client.PatchAsJsonAsync(
+            $"/api/user/{seededSuperAdminId}/status", new { active = 0 });
+        Assert.Equal(HttpStatusCode.Conflict, superAdminTarget.StatusCode);
     }
 
     [Fact]
-    public async Task A_school_admin_cannot_touch_another_schools_account()
+    public async Task A_school_bound_super_admin_cannot_touch_another_schools_account()
     {
         using var app = await NewAppAsync();
-        var ceo = await app.LoginAsCeoAsync();
-        var (adminA, _) = await CreateSchoolAdminAsync(app, ceo);
-        var (_, schoolB) = await CreateSchoolAdminAsync(app, ceo);
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var (adminA, _) = await CreateInvitedSuperAdminAsync(app, superAdmin);
+        var (_, schoolB) = await CreateInvitedSuperAdminAsync(app, superAdmin);
 
-        var create = await ceo.Client.PostAsJsonAsync("/api/user", new
+        var create = await superAdmin.Client.PostAsJsonAsync("/api/user", new
         {
             email = $"b-{Guid.NewGuid():N}@test.local",
             password = AdminPassword,
-            role = Roles.Officer,
+            role = Roles.DepartmentOfficer,
             schoolId = schoolB
         });
         create.EnsureSuccessStatusCode();

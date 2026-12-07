@@ -4,7 +4,7 @@ using SeamsApp.Utilities;
 namespace SeamsApp.Seeders
 {
     /// <summary>
-    /// Seeds the five application roles. Idempotent: existing roles are left untouched.
+    /// Seeds the four application roles. Idempotent: existing roles are left untouched.
     /// </summary>
     public static class RoleSeeder
     {
@@ -12,7 +12,7 @@ namespace SeamsApp.Seeders
         {
             var roleManager = services.GetRequiredService<RoleManager<IdentityRole<int>>>();
 
-            foreach (var role in new[] { Roles.Ceo, Roles.SchoolAdmin, Roles.DepartmentAdmin, Roles.Officer, Roles.Student })
+            foreach (var role in new[] { Roles.SuperAdmin, Roles.DepartmentAdmin, Roles.DepartmentOfficer, Roles.Student })
             {
                 if (await roleManager.RoleExistsAsync(role))
                     continue;

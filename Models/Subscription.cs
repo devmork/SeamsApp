@@ -1,7 +1,7 @@
 namespace SeamsApp.Models
 {
     /// <summary>
-    /// The billing record of one school. Status is bookkeeping the CEO maintains by hand:
+    /// The billing record of one school. Status is bookkeeping the super admin maintains by hand:
     /// there is no payment provider, plan tier, amount, or scheduled expiry.
     /// </summary>
     public class Subscription

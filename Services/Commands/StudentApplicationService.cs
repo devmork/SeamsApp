@@ -139,10 +139,12 @@ namespace SeamsApp.Services.Commands
                 return 0;
             }
 
-            // Guard: the application belongs to the reviewer's school.
+            // Guard: the application belongs to the reviewer's school. The seeded super
+            // admin is bound to no school and reviews applications from every school
+            // (the school scoping itself disappears with the School tier in #46).
             var reviewerSchoolId = await GetCurrentUserSchoolIdAsync();
-            if (reviewerSchoolId == null
-                || existingStudentApplication.SchoolId != reviewerSchoolId)
+            if (reviewerSchoolId != null
+                && existingStudentApplication.SchoolId != reviewerSchoolId)
                 throw new InvalidOperationException("This application does not belong to your school.");
 
             // Guard: only pending can be approved
@@ -245,8 +247,8 @@ namespace SeamsApp.Services.Commands
             }
 
             var reviewerSchoolId = await GetCurrentUserSchoolIdAsync();
-            if (reviewerSchoolId == null
-                || existingStudentApplication.SchoolId != reviewerSchoolId)
+            if (reviewerSchoolId != null
+                && existingStudentApplication.SchoolId != reviewerSchoolId)
                 throw new InvalidOperationException("This application does not belong to your school.");
 
             if (existingStudentApplication.Status != 1)
@@ -337,18 +339,25 @@ namespace SeamsApp.Services.Commands
         public async Task<IEnumerable<StudentApplicationResponse>> GetAllStudentApplicationsAsync()
         {
             var schoolId = await GetCurrentUserSchoolIdAsync();
-            var applications = await _dbContext.StudentApplications
-                .Where(app => app.SchoolId == schoolId)
-                .ToListAsync();
+            var query = _dbContext.StudentApplications.AsQueryable();
+            if (schoolId != null)
+                query = query.Where(app => app.SchoolId == schoolId);
+            var applications = await query.ToListAsync();
             return _mapper.Map<IEnumerable<StudentApplicationResponse>>(applications);
         }
 
-        /// <summary>Applications with the given status, limited to the caller's school.</summary>
+        /// <summary>
+        /// Applications with the given status, limited to the caller's school when the
+        /// caller is school-bound; the school-less seeded super admin sees all schools.
+        /// </summary>
         private async Task<List<StudentApplication>> ApplicationsOfMySchoolAsync(int status)
         {
             var schoolId = await GetCurrentUserSchoolIdAsync();
-            return await _dbContext.StudentApplications
-                .Where(app => app.Status == status && app.SchoolId == schoolId)
+            var query = _dbContext.StudentApplications.AsQueryable();
+            if (schoolId != null)
+                query = query.Where(app => app.SchoolId == schoolId);
+            return await query
+                .Where(app => app.Status == status)
                 .ToListAsync();
         }
 

@@ -8,7 +8,7 @@ namespace SeamsApp.Controllers
 {
     [Route("api/department")]
     [ApiController]
-    [Authorize(Roles = Roles.SchoolAdmin)]
+    [Authorize(Roles = Roles.SuperAdmin)]
     public class DepartmentController : ControllerBase
     {
         private readonly IDepartmentService _departmentService;

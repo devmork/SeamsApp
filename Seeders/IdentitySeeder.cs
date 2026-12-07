@@ -14,10 +14,10 @@ namespace SeamsApp.Seeders
             // Roles are seeded separately so they are easy to find and test.
             await RoleSeeder.SeedAsync(services);
 
-            var email = configuration["Seed:ceoEmail"] ?? "enoymarkden@gmail.com";
+            var email = configuration["Seed:superAdminEmail"] ?? "enoymarkden@gmail.com";
             // Must satisfy the Identity password policy in Program.cs
             // (8+ chars, upper, lower, digit, non-alphanumeric).
-            var password = configuration["Seed:ceoPassword"] ?? "mork_sEAms04";
+            var password = configuration["Seed:superAdminPassword"] ?? "mork_sEAms04";
 
             var user = await userManager.FindByEmailAsync(email);
             if (user == null)
@@ -36,12 +36,12 @@ namespace SeamsApp.Seeders
                 if (!createResult.Succeeded)
                 {
                     throw new InvalidOperationException(
-                        $"Failed to seed ceo: {string.Join("; ", createResult.Errors.Select(e => e.Description))}");
+                        $"Failed to seed super admin: {string.Join("; ", createResult.Errors.Select(e => e.Description))}");
                 }
             }
 
-            // Single-role app: the seeded ceo must not carry any other role.
-            await IdentityRoleUtility.ReplaceRoleAsync(userManager, user, Roles.Ceo);
+            // Single-role app: the seeded super admin must not carry any other role.
+            await IdentityRoleUtility.ReplaceRoleAsync(userManager, user, Roles.SuperAdmin);
         }
     }
 }

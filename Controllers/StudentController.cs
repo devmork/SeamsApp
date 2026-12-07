@@ -22,7 +22,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet]
-        [Authorize(Roles = "school_admin")]
+        [Authorize(Roles = Roles.SuperAdmin)]
         [OutputCache(PolicyName = "PerUser")]
         public async Task<ActionResult<IEnumerable<StudentResponse>>> GetAllActiveStudents()
         {
@@ -31,7 +31,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet("{studentId:int}")]
-        [Authorize(Roles = "school_admin,student")]
+        [Authorize(Roles = "super_admin,student")]
         public async Task<ActionResult<StudentResponse>> GetStudentById(int studentId)
         {
             var student = await _studentService.GetStudentByIdAsync(studentId);
@@ -43,7 +43,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPatch("{studentId:int}")]
-        [Authorize(Roles = "school_admin")]
+        [Authorize(Roles = Roles.SuperAdmin)]
         public async Task<ActionResult<int>> DeleteStudent(int studentId)
         {
             var result = await _studentService.DeleteStudentByIdAsync(studentId);
@@ -55,7 +55,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPut("{studentId:int}")]
-        [Authorize(Roles = "school_admin")]
+        [Authorize(Roles = Roles.SuperAdmin)]
         public async Task<ActionResult<int>> UpdateStudent(int studentId, [FromBody] StudentRequest studentRequest)
         {
             if (studentRequest == null)

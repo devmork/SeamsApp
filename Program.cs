@@ -166,9 +166,9 @@ using (var scope = app.Services.CreateScope())
         var env = services.GetRequiredService<IWebHostEnvironment>();
         var configuration = services.GetRequiredService<IConfiguration>();
 
-        // Allow the default ceo password (Dmc-Admin2026) to be used in
+        // Allow the default super admin password to be used in
         // production as well, so the seeded admin account is available out of
-        // the box. Override via Seed:ceoPassword if a different value
+        // the box. Override via Seed:superAdminPassword if a different value
         // is required.
         await IdentitySeeder.SeedAsync(services);
     }

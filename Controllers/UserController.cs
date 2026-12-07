@@ -19,7 +19,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet]
-        [Authorize(Roles = "ceo,school_admin")]
+        [Authorize(Roles = Roles.SuperAdmin)]
         [ProducesResponseType(typeof(IEnumerable<UserResponse>), StatusCodes.Status200OK)]
         public async Task<ActionResult<IEnumerable<UserResponse>>> GetAllUsers()
         {
@@ -28,7 +28,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet("{userId:int}")]
-        [Authorize(Roles = "ceo,school_admin")]
+        [Authorize(Roles = Roles.SuperAdmin)]
         [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<UserResponse>> GetUserById(int userId)
@@ -38,7 +38,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "ceo,school_admin")]
+        [Authorize(Roles = Roles.SuperAdmin)]
         [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -59,7 +59,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPost("{userId:int}/roles")]
-        [Authorize(Roles = Roles.Ceo)]
+        [Authorize(Roles = Roles.SuperAdmin)]
         [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -80,7 +80,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpPatch("{userId:int}/status")]
-        [Authorize(Roles = Roles.SchoolAdmin)]
+        [Authorize(Roles = Roles.SuperAdmin)]
         [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -101,7 +101,7 @@ namespace SeamsApp.Controllers
         }
 
         [HttpDelete("{userId:int}/roles/{role}")]
-        [Authorize(Roles = Roles.Ceo)]
+        [Authorize(Roles = Roles.SuperAdmin)]
         [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
