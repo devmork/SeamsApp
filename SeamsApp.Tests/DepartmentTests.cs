@@ -165,41 +165,4 @@ public class DepartmentTests
         Assert.False(created.TryGetProperty("schoolId", out _));
     }
 
-    [Fact]
-    public async Task A_department_admin_promotes_a_student_to_department_officer_in_their_department()
-    {
-        using var app = await NewAppAsync();
-        var superAdmin = await app.LoginAsSuperAdminAsync();
-        var (departmentId, adminEmail) = await CreateDepartmentAsync(superAdmin);
-        var tempPassword = app.Email.Sent.Last(e => e.Kind == SentEmailKind.AccountCreated && e.To == adminEmail).Payload;
-        var departmentAdmin = app.CreateSession();
-        (await departmentAdmin.LoginAsync(adminEmail, tempPassword)).EnsureSuccessStatusCode();
-
-        // A student-role account (the super admin creates it here; students are
-        // admitted through applications, not direct creation).
-        var studentEmail = $"stu-{Guid.NewGuid():N}@test.local";
-        var createStudent = await superAdmin.Client.PostAsJsonAsync("/api/user", new
-        {
-            email = studentEmail,
-            password = Password,
-            role = Roles.Student
-        });
-        createStudent.EnsureSuccessStatusCode();
-        var users = await superAdmin.GetAsync("/api/user");
-        var studentId = (await users.Content.ReadFromJsonAsync<JsonElement>())
-            .EnumerateArray()
-            .Single(u => u.GetProperty("email").GetString() == studentEmail)
-            .GetProperty("id").GetInt32();
-
-        var promote = await departmentAdmin.Client.PostAsJsonAsync(
-            "/api/officer", new { userId = studentId });
-        Assert.Equal(HttpStatusCode.OK, promote.StatusCode);
-
-        var after = await superAdmin.GetAsync("/api/user");
-        var promoted = (await after.Content.ReadFromJsonAsync<JsonElement>())
-            .EnumerateArray()
-            .Single(u => u.GetProperty("id").GetInt32() == studentId);
-        Assert.Equal(departmentId, promoted.GetProperty("departmentId").GetInt32());
-        Assert.Equal(Roles.DepartmentOfficer, promoted.GetProperty("role").GetString());
-    }
 }

@@ -7,8 +7,8 @@ namespace SeamsApp.Tests;
 
 /// <summary>
 /// Regression tests for the role rules the review surfaced: the super admin seat is
-/// fixed, role changes are super-admin-only, a demoted department officer leaves their
-/// department, and the department officer list and QR are department-scoped.
+/// fixed, role changes are super-admin-only, a removed department officer is gone
+/// outright, and the department officer list and QR are department-scoped.
 /// </summary>
 public class RoleRuleTests
 {
@@ -100,7 +100,7 @@ public class RoleRuleTests
     }
 
     [Fact]
-    public async Task A_demoted_department_officer_loses_their_department()
+    public async Task A_removed_department_officer_no_longer_exists()
     {
         using var app = await NewAppAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
@@ -116,13 +116,14 @@ public class RoleRuleTests
         var me = await officer.GetAsync("/api/auth/me");
         var officerId = (await me.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("userId").GetInt32();
 
-        (await departmentAdmin.Client.PatchAsync($"/api/officer/{officerId}", null)).EnsureSuccessStatusCode();
+        // Removal hard-deletes the account: no demotion back to student, nothing left to reactivate.
+        Assert.Equal(HttpStatusCode.OK,
+            (await departmentAdmin.Client.DeleteAsync($"/api/officer/{officerId}")).StatusCode);
 
         var users = await superAdmin.GetAsync("/api/user");
-        var demoted = (await users.Content.ReadFromJsonAsync<JsonElement>())
-            .EnumerateArray().Single(u => u.GetProperty("id").GetInt32() == officerId);
-        Assert.Equal(Roles.Student, demoted.GetProperty("role").GetString());
-        Assert.Equal(JsonValueKind.Null, demoted.GetProperty("departmentId").ValueKind);
+        Assert.DoesNotContain(
+            (await users.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray(),
+            u => u.GetProperty("id").GetInt32() == officerId);
     }
 
     [Fact]

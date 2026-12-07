@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using SeamsApp.DTOs.Event;
 using SeamsApp.DTOs.Officer;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Utilities;
@@ -19,23 +18,7 @@ namespace SeamsApp.Controllers
             _officerService = officerService;
         }
 
-        [HttpPost]
-        [Authorize(Roles = Roles.DepartmentAdmin)]
-        [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
-        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult<int>> CreateOfficer([FromBody] OfficerRequest request)
-        {
-            var newOfficer = await _officerService.CreateOfficerAsync(request.UserId);
-            if (newOfficer == 0)
-            {
-                return NotFound();
-            }
-
-            return Ok(newOfficer);
-        }
-
-        /// <summary>Registers a brand-new officer account (temporary password emailed).</summary>
+        /// <summary>Invites a brand-new officer account into the caller's department (temporary password emailed).</summary>
         [HttpPost("accounts")]
         [Authorize(Roles = Roles.DepartmentAdmin)]
         [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]
@@ -55,14 +38,27 @@ namespace SeamsApp.Controllers
             }
         }
 
-        [HttpPatch("{userId:int}")]
-        [Authorize(Roles = Roles.DepartmentAdmin)]
+        /// <summary>
+        /// Hard-deletes a department officer account. Available to the officer's own
+        /// department admin and to the super admin; irreversible, and the email becomes
+        /// reusable for a fresh invite.
+        /// </summary>
+        [HttpDelete("{userId:int}")]
+        [Authorize(Roles = Roles.SuperAdmin + "," + Roles.DepartmentAdmin)]
+        [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<ActionResult<int>> RemoveOfficer(int userId)
-        { 
-            var officer = await _officerService.RemoveOfficerAsync(userId);
-            return Ok(officer);
+        {
+            try
+            {
+                var removedId = await _officerService.RemoveOfficerAsync(userId);
+                return removedId == null ? NotFound() : Ok(removedId.Value);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { Error = ex.Message });
+            }
         }
 
         [HttpGet]
@@ -84,5 +80,3 @@ namespace SeamsApp.Controllers
         }
     }
 }
-
-

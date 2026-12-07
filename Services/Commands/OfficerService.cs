@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
-using SeamsApp.Data;
 using SeamsApp.DTOs.Officer;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
@@ -10,23 +8,26 @@ namespace SeamsApp.Services.Commands
 {
     public class OfficerService : IOfficerService
     {
-        private readonly SeamsDbContext _dbContext;
         private readonly UserManager<User> _userManager;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IEmailService _emailService;
 
         public OfficerService(
-            SeamsDbContext dbContext,
             UserManager<User> userManager,
             IHttpContextAccessor httpContextAccessor,
             IEmailService emailService)
         {
-            _dbContext = dbContext;
             _userManager = userManager;
             _httpContextAccessor = httpContextAccessor;
             _emailService = emailService;
         }
 
+        /// <summary>
+        /// Invites a brand-new department officer account into the acting department
+        /// admin's department, with an emailed temporary password. An email that already
+        /// belongs to any account is refused — existing accounts are never converted,
+        /// and no Student record is ever attached to an officer account.
+        /// </summary>
         public async Task<int> CreateOfficerAccountAsync(string email)
         {
             var normalized = email.Trim().ToLowerInvariant();
@@ -62,46 +63,36 @@ namespace SeamsApp.Services.Commands
             return officer.Id;
         }
 
-        public async Task<int> CreateOfficerAsync(int userId)
+        /// <summary>
+        /// Removes a department officer outright: the user and role records are
+        /// hard-deleted, so the officer can no longer authenticate and the email is
+        /// reusable for a fresh invite. Only the officer's own department admin or a
+        /// super admin may remove an officer; there is no demotion path.
+        /// </summary>
+        public async Task<int?> RemoveOfficerAsync(int userId)
         {
             var user = await _userManager.FindByIdAsync(userId.ToString());
             if (user == null)
-                return 0;
-
-            if (await _userManager.IsInRoleAsync(user, Roles.DepartmentOfficer))
-                return user.Id;
-
-            // Officers belong to the acting department admin's department. An officer is
-            // never transferred: a user already bound elsewhere is refused.
-            var actingId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
-            var acting = await _userManager.FindByIdAsync(actingId.ToString());
-            if (acting?.DepartmentId is int departmentId)
-            {
-                if (user.DepartmentId != null && user.DepartmentId != departmentId)
-                    throw new InvalidOperationException(
-                        "This user belongs to another department; officers are not transferred.");
-                user.DepartmentId = departmentId;
-            }
-
-            // Single-role app: promoting replaces any existing role (e.g. student).
-            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, user, Roles.DepartmentOfficer);
-
-            return user.Id;
-        }
-
-        public async Task<int> RemoveOfficerAsync(int userId)
-        {
-            var user = await _userManager.FindByIdAsync(userId.ToString());
-            if (user == null)
-                return 0;
+                return null;
 
             if (!await _userManager.IsInRoleAsync(user, Roles.DepartmentOfficer))
-                return 0;
+                throw new InvalidOperationException("This user is not a department officer.");
 
-            // Demoted officers fall back to the student role and leave their department:
-            // a student carries no department binding.
-            user.DepartmentId = null;
-            await IdentityRoleUtility.ReplaceRoleAsync(_userManager, user, Roles.Student);
+            var httpContext = _httpContextAccessor.HttpContext!;
+            if (!httpContext.User.IsInRole(Roles.SuperAdmin))
+            {
+                // The acting department admin may only remove officers of their own department.
+                var actingId = ClaimsUtility.GetUserIdFromClaims(httpContext);
+                var acting = await _userManager.FindByIdAsync(actingId.ToString());
+                if (acting?.DepartmentId == null || user.DepartmentId != acting.DepartmentId)
+                    throw new InvalidOperationException(
+                        "You can only remove department officers in your own department.");
+            }
+
+            var deleted = await _userManager.DeleteAsync(user);
+            if (!deleted.Succeeded)
+                throw new InvalidOperationException(
+                    $"Failed to remove the officer: {string.Join("; ", deleted.Errors.Select(e => e.Description))}");
 
             return user.Id;
         }
@@ -115,32 +106,22 @@ namespace SeamsApp.Services.Commands
             var users = await _userManager.GetUsersInRoleAsync(Roles.DepartmentOfficer);
             if (departmentId != null)
                 users = users.Where(u => u.DepartmentId == departmentId).ToList();
-            if (users.Count == 0)
-                return Enumerable.Empty<OfficerResponse>();
 
-            var userIds = users.Select(u => u.Id).ToList();
-            var students = await _dbContext.Students
-                .Where(s => userIds.Contains(s.UserId))
-                .ToDictionaryAsync(s => s.UserId);
-
-            return users.Select(user =>
+            // Officer accounts are standalone: they carry no Student record, so the
+            // response is built from the account itself alone.
+            return users.Select(user => new OfficerResponse
             {
-                students.TryGetValue(user.Id, out var student);
-                return new OfficerResponse
-                {
-                    UserId = user.Id,
-                    Email = user.Email ?? string.Empty,
-                    FirstName = student?.FirstName ?? string.Empty,
-                    MiddleName = student?.MiddleName ?? string.Empty,
-                    LastName = student?.LastName ?? string.Empty,
-                    Suffix = student?.Suffix ?? string.Empty,
-                    SchoolStudentId = student?.SchoolStudentId ?? string.Empty,
-                    YearLevel = student?.YearLevel ?? string.Empty,
-                    Course = student?.Course ?? string.Empty,
-                    PhotoUrl = student?.PhotoUrl ?? string.Empty
-                };
+                UserId = user.Id,
+                Email = user.Email ?? string.Empty,
+                FirstName = string.Empty,
+                MiddleName = string.Empty,
+                LastName = string.Empty,
+                Suffix = string.Empty,
+                SchoolStudentId = string.Empty,
+                YearLevel = string.Empty,
+                Course = string.Empty,
+                PhotoUrl = string.Empty
             }).ToList();
         }
     }
 }
-
