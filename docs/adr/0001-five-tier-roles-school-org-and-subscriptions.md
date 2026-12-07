@@ -1,6 +1,6 @@
 # Five-tier roles, school/department org model, and school-level subscriptions
 
-**Status: accepted**
+**Status: superseded by ADR 0002**
 
 Seams replaces its flat four-role model with a five-seat ladder (ceo, school_admin, department_admin, officer, student — one role per account, no stacking), adds a School → Department organization tree in which students belong to a school and never to a department, and adds one status-only subscription per school maintained by the CEO. The ladder replaces the committed `superadmin`/`admin` vocabulary rather than coexisting with it, because two overlapping admin tiers would fight the one-role-per-user invariant the app already enforces.
 

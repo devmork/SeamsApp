@@ -1,52 +1,34 @@
 # Seams
 
-Seams is a school attendance platform: schools hold attendance events, officers display a session's QR code, and students scan it to record their attendance.
+Seams is an attendance platform: departments hold attendance events, department officers display a session's QR code, and students scan it to record their attendance.
 
 ## Organization
 
-**School**:
-The organization unit of the platform, registered by the CEO. Holds one subscription and contains departments.
-_Avoid_: institution, tenant, org
-
 **Department**:
-An event-owning unit inside one school, run by one department admin and staffed by officers. Students do not belong to departments; a department exists so its staff can stage events and track their own attendance.
-_Avoid_: dept, section, org unit
+The top-level organizational unit of the platform, registered by the Super Admin. Run by one department admin and staffed by department officers, it owns events and sessions. Students do not belong to departments; a department exists so its staff can stage events and track their own attendance.
+_Avoid_: dept, section, org unit, school
 
 ## Roles
 
 **Role**:
-The single seat an account holds. Every account holds exactly one of CEO, school admin, department admin, officer, student — roles never stack and never inherit.
+The single seat an account holds. Every account holds exactly one of Super Admin, department admin, department officer, student — roles never stack and never inherit.
 _Avoid_: permission, group
 
-**CEO**:
-The platform's owner-operator. Registers schools, invites their headmasters, and maintains each school's subscription. Holds no school, department, event, or attendance access.
-_Avoid_: superadmin, owner, admin
-
-**School Admin**:
-The administrator of one school. Registers the school's departments and their admins, and approves the school's student applications.
-_Avoid_: school administrator, principal, headmaster, admin
+**Super Admin**:
+The platform's owner-operator and the only role above departments. Registers departments and their admins, manages user accounts and roles, approves student applications, and views all students. There is no school tier above or between departments.
+_Avoid_: superadmin, CEO, school admin, admin, owner
 
 **Department Admin**:
-The administrator of one department. Creates the department's events and sessions, registers its officers, and reviews the department's attendance.
+The administrator of one department. Creates the department's events and sessions, registers its department officers and removes them when they no longer serve, and reviews the department's attendance.
 _Avoid_: department administrator, president, dept head
 
-**Officer**:
-A staff member of one department. The officer's only capability is displaying that department's session QR codes and watching the live scan feed.
-_Avoid_: department officer, attendance officer, scanner
+**Department Officer**:
+A staff member of one department. The department officer's only capability is displaying that department's session QR codes and watching the live scan feed. An officer is never a student and holds no student record; when the officer no longer serves, the account is removed.
+_Avoid_: officer (alone), attendance officer, scanner
 
 **Student**:
-An attendee of one school. Self-applies through signup and is approved by the school admin; sees the events of every department in their school, and their attendance history groups by the department that staged each session.
+An attendee who belongs to no department. Self-applies through signup and is approved by the Super Admin; sees the events of every department, and their attendance history groups by the department that staged each session.
 _Avoid_: pupil, member, user
-
-## Subscriptions
-
-**Subscription**:
-The billing record of one school, held as a status the CEO maintains by hand. Statuses are active, trial, past_due, and suspended.
-_Avoid_: plan, billing account, seat
-
-**Suspended**:
-The subscription status that bars every account of a school from logging in.
-_Avoid_: disabled, banned, expired
 
 ## Attendance
 
