@@ -10,7 +10,9 @@ namespace SeamsApp.Services.Commands
         private readonly UserManager<User> _userManager;
         private readonly SignInManager<User> _signInManager;
 
-        public AuthService(UserManager<User> userManager, SignInManager<User> signInManager)
+        public AuthService(
+            UserManager<User> userManager,
+            SignInManager<User> signInManager)
         {
             _userManager = userManager;
             _signInManager = signInManager;
@@ -33,7 +35,8 @@ namespace SeamsApp.Services.Commands
             if (!result.Succeeded)
                 throw new UnauthorizedAccessException("Invalid email or password.");
 
-            return await BuildResponseAsync(user);
+            var response = await BuildResponseAsync(user);
+            return response;
         }
 
         public async Task LogoutAsync()
