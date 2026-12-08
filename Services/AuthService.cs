@@ -70,6 +70,9 @@ namespace SeamsApp.Services
             if (stored is null)
                 return null;
 
+            if (stored.SlidingExpiresAt <= now || stored.AbsoluteExpiresAt <= now)
+                return null;
+
             if (stored.RevokedAt is not null)
             {
                 if (stored.RevokeReason == RefreshTokenRevokeReasons.Rotated
@@ -79,9 +82,6 @@ namespace SeamsApp.Services
                 }
                 return null;
             }
-
-            if (stored.SlidingExpiresAt <= now || stored.AbsoluteExpiresAt <= now)
-                return null;
 
             var user = await _userManager.FindByIdAsync(stored.UserId.ToString());
             if (user is null || user.IsActive != 1)

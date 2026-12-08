@@ -303,6 +303,40 @@ public class RefreshTokenTests
         Assert.Equal("rotated", await RevokeReasonOfAsync(db, session.RefreshToken!));
     }
 
+    [Theory]
+    [InlineData("{\"refreshToken\":\"\"}")]
+    [InlineData("{\"refreshToken\":\"   \"}")]
+    [InlineData("{\"refreshToken\":null}")]
+    [InlineData("{}")]
+    public async Task Logout_with_a_missing_or_blank_refresh_token_returns_400(string body)
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var session = await app.LoginAsSuperAdminAsync();
+        var other = await app.LoginAsSuperAdminAsync();
+
+        var logout = await session.Client.PostAsync(LogoutPath, new StringContent(body, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, logout.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(app, other.RefreshToken!)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_rotated_token_that_is_also_expired_returns_401_without_revoking_other_sessions()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var first = await app.LoginAsSuperAdminAsync();
+        var other = await app.LoginAsSuperAdminAsync();
+        var replacement = await RefreshedTokenAsync(app, first.RefreshToken!);
+        await BackdateRevocationAsync(app, UserIdOf(first), "rotated", seconds: 31);
+        await ExpireRotatedTokensAsync(app, UserIdOf(first));
+
+        var replay = await Refresh(app, first.RefreshToken!);
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(app, other.RefreshToken!)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(app, replacement)).StatusCode);
+    }
+
     [Fact]
     public async Task Logout_does_not_trigger_reuse_detection_for_the_callers_other_sessions()
     {
@@ -462,6 +496,17 @@ public class RefreshTokenTests
         var revokedAt = DateTime.UtcNow.AddSeconds(-seconds);
         await db.RefreshTokens.Where(t => t.UserId == userId && t.RevokeReason == reason)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, revokedAt));
+    }
+
+    private static async Task ExpireRotatedTokensAsync(SeamsWebApplicationFactory app, int userId)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
+        var past = DateTime.UtcNow.AddMinutes(-1);
+        await db.RefreshTokens.Where(t => t.UserId == userId && t.RevokeReason == "rotated")
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.SlidingExpiresAt, past)
+                .SetProperty(t => t.AbsoluteExpiresAt, past));
     }
 
     private static async Task<string> RefreshedTokenAsync(SeamsWebApplicationFactory app, string refreshToken)
