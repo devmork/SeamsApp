@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
 using SeamsApp.Utilities;
 
@@ -200,37 +201,54 @@ public class BearerTokenTests
     public async Task Invalid_database_role_state_rejects_bearer_authentication(string state)
     {
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
-        var session = await app.LoginAsSuperAdminAsync();
-        var userId = await GetCurrentUserIdAsync(session);
+        var account = await CreateInvalidRoleAccountAsync(app, state);
+        var session = app.CreateSession();
 
-        await SetInvalidRoleStateAsync(app, userId, state);
+        using (var scope = app.Services.CreateScope())
+        {
+            var tokenService = scope.ServiceProvider.GetRequiredService<IAccessTokenService>();
+            var token = tokenService.Create(account.Id, account.Email, Roles.SuperAdmin);
+            session.Client.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", token.Token);
+        }
 
         var me = await session.GetAsync("/api/auth/me");
 
         Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
     }
 
-    private static async Task<int> GetCurrentUserIdAsync(ApiSession session)
+    [Theory]
+    [InlineData("zero")]
+    [InlineData("multiple")]
+    [InlineData("unknown")]
+    public async Task Login_rejects_an_invalid_database_role_state(string state)
     {
-        var response = await session.GetAsync("/api/auth/me");
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<JsonElement>())
-            .GetProperty("userId").GetInt32();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var account = await CreateInvalidRoleAccountAsync(app, state);
+
+        var response = await app.CreateSession().LoginAsync(account.Email, account.Password);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    private static async Task SetInvalidRoleStateAsync(
+    private static async Task<InvalidRoleAccount> CreateInvalidRoleAccountAsync(
         SeamsWebApplicationFactory app,
-        int userId,
         string state)
     {
         using var scope = app.Services.CreateScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<int>>>();
-        var user = await userManager.FindByIdAsync(userId.ToString());
-        Assert.NotNull(user);
-
-        var currentRoles = await userManager.GetRolesAsync(user);
-        Assert.True((await userManager.RemoveFromRolesAsync(user, currentRoles)).Succeeded);
+        var email = $"invalid-role-{state}-{Guid.NewGuid():N}@test.local";
+        const string password = "Invalid-Role123!";
+        var user = new User
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            IsActive = 1
+        };
+        var createResult = await userManager.CreateAsync(user, password);
+        Assert.True(createResult.Succeeded);
 
         if (state == "multiple")
         {
@@ -244,7 +262,11 @@ public class BearerTokenTests
                 Assert.True((await roleManager.CreateAsync(new IdentityRole<int>(unknownRole))).Succeeded);
             Assert.True((await userManager.AddToRoleAsync(user, unknownRole)).Succeeded);
         }
+
+        return new InvalidRoleAccount(user.Id, email, password);
     }
+
+    private sealed record InvalidRoleAccount(int Id, string Email, string Password);
 
     [Theory]
     [InlineData("too-short")]

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using SeamsApp.DTOs.Auth;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
+using SeamsApp.Utilities;
 
 namespace SeamsApp.Services
 {
@@ -43,6 +44,9 @@ namespace SeamsApp.Services
                 return null;
 
             var response = await BuildResponseAsync(user);
+            if (response is null)
+                return null;
+
             var token = _accessTokenService.Create(user.Id, response.Email, response.Role);
             response.AccessToken = token.Token;
             response.ExpiresAt = token.ExpiresAt;
@@ -63,15 +67,17 @@ namespace SeamsApp.Services
             return user == null ? null : await BuildResponseAsync(user);
         }
 
-        private async Task<LoginResponse> BuildResponseAsync(User user)
+        private async Task<LoginResponse?> BuildResponseAsync(User user)
         {
             var roles = await _userManager.GetRolesAsync(user);
+            if (!IdentityRoleUtility.TryGetCanonicalRole(roles, out var role))
+                return null;
 
             return new LoginResponse
             {
                 UserId = user.Id,
                 Email = user.Email ?? string.Empty,
-                Role = roles.FirstOrDefault() ?? string.Empty
+                Role = role
             };
         }
     }
