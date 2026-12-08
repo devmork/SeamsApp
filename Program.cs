@@ -1,8 +1,11 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Resend;
 using SeamsApp.Data;
@@ -10,7 +13,13 @@ using SeamsApp.Models;
 using SeamsApp.Seeders;
 using SeamsApp.Services.Commands;
 using SeamsApp.Utilities;
+using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
+
+// Temporary dual-mode scheme: forwards to bearer when an Authorization header is
+// present, otherwise to the Identity cookie. Deleted with the cookie in #54.
+const string DualAuthScheme = "SeamsDualAuth";
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -79,6 +88,13 @@ builder.Services.AddAntiforgery(options =>
     options.SuppressXFrameOptionsHeader = false;
 });
 
+// Bearer access tokens reuse the existing dormant Jwt:* configuration. Loading it
+// eagerly validates issuer/audience and fails startup when the signing key is
+// missing or shorter than 32 bytes, so a misconfigured deploy cannot issue
+// forgeable tokens.
+var jwtOptions = JwtOptions.Load(builder.Configuration);
+builder.Services.AddSingleton(jwtOptions);
+
 builder.Services.AddIdentityCore<User>(options =>
 {
     options.User.RequireUniqueEmail = true;
@@ -97,8 +113,45 @@ builder.Services.AddIdentityCore<User>(options =>
 .AddSignInManager()
 .AddDefaultTokenProviders();
 
-builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
-    .AddIdentityCookies();
+var authBuilder = builder.Services.AddAuthentication(options =>
+{
+    // DUAL-MODE (#52): bearer works alongside the existing Identity cookie until the
+    // contract ticket (#54) deletes the cookie. Choose the scheme per request: an
+    // Authorization header means bearer, anything else keeps the cookie.
+    options.DefaultScheme = DualAuthScheme;
+    options.DefaultAuthenticateScheme = DualAuthScheme;
+    options.DefaultChallengeScheme = DualAuthScheme;
+})
+    .AddPolicyScheme(DualAuthScheme, "cookie or bearer", options =>
+    {
+        options.ForwardDefaultSelector = context =>
+            context.Request.Headers.ContainsKey("Authorization")
+                ? JwtBearerDefaults.AuthenticationScheme
+                : IdentityConstants.ApplicationScheme;
+    });
+
+// AddIdentityCookies returns a cookie-specific builder, so the two schemes are
+// attached separately. Both hang off the dual-mode policy scheme above.
+authBuilder.AddIdentityCookies();
+authBuilder.AddJwtBearer(options =>
+{
+    // Inbound mapping resolves the short token claims (sub, email, role) to the
+    // claim types the existing authorization attributes and ClaimsUtility read.
+    options.MapInboundClaims = true;
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = jwtOptions.Issuer,
+        ValidateAudience = true,
+        ValidAudience = jwtOptions.Audience,
+        ValidateLifetime = true,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Key)),
+        NameClaimType = ClaimTypes.NameIdentifier,
+        RoleClaimType = ClaimTypes.Role,
+        ClockSkew = TimeSpan.FromSeconds(30)
+    };
+});
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
