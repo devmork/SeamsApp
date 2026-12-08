@@ -1,26 +1,20 @@
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Resend;
 using SeamsApp.Data;
 using SeamsApp.Models;
 using SeamsApp.Seeders;
 using SeamsApp.Utilities;
+using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers(options =>
-{
-    // AutoValidateAntiforgeryToken validates unsafe methods (POST/PUT/DELETE/PATCH)
-    // against the XSRF-TOKEN cookie / X-XSRF-TOKEN header. The cookie-based
-    // antiforgery scheme has been removed from the pipeline; this filter is kept
-    // as a no-op so that a future PR can re-enable it without a disruptive rename.
-    //options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
-})
+builder.Services.AddControllers()
     .AddJsonOptions(options =>
 {
     options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -55,16 +49,86 @@ builder.Services.AddCors(options =>
     });
 });
 
+// Bearer access tokens are the only authentication scheme. Loading JwtOptions
+// eagerly fails startup when Jwt:Issuer/Jwt:Audience are absent or Jwt:Key is
+// missing/shorter than 32 bytes, so a misconfigured deploy cannot issue
+// forgeable tokens.
+var jwtOptions = JwtOptions.Load(builder.Configuration);
+builder.Services.AddSingleton(jwtOptions);
+
+// IdentityCore (not AddIdentity) so no cookie authentication scheme is
+// registered: UserManager/SignInManager resolve against the EF stores, but
+// nothing authenticates from a cookie. Sign-in uses the check-only
+// SignInManager.CheckPasswordSignInAsync, so no cookie session is issued.
+builder.Services.AddIdentityCore<User>(options =>
+{
+    options.User.RequireUniqueEmail = true;
+    options.Password.RequiredLength = 8;
+    options.Password.RequireNonAlphanumeric = true;
+    options.Password.RequireUppercase = true;
+    options.Password.RequireLowercase = true;
+    options.Password.RequireDigit = true;
+    // Lockout protects password sign-in against brute-force.
+    options.Lockout.AllowedForNewUsers = true;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+    options.Lockout.MaxFailedAccessAttempts = 5;
+})
+    .AddRoles<IdentityRole<int>>()
+    .AddEntityFrameworkStores<SeamsDbContext>()
+    .AddSignInManager()
+    .AddDefaultTokenProviders();
+
 builder.Services.AddAuthentication(options =>
 {
-    // Single scheme: Identity.Application cookie.  Bearer tokens are validated
-    // by callers sending an Authorization: Bearer header; there is no
-    // dual-mode forwarder any more.
-    options.DefaultScheme = IdentityConstants.ApplicationScheme;
-    options.DefaultAuthenticateScheme = IdentityConstants.ApplicationScheme;
-    options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
+    options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
 })
-    .AddIdentityCookies();
+    .AddJwtBearer(options =>
+    {
+        // Inbound mapping resolves the short token claims (sub, email, role) to
+        // the claim types the existing [Authorize(Roles = ...)] attributes and
+        // ClaimsUtility helpers read (NameIdentifier, Role, Email).
+        options.MapInboundClaims = true;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = jwtOptions.Audience,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Key)),
+            NameClaimType = ClaimTypes.NameIdentifier,
+            RoleClaimType = ClaimTypes.Role,
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                // Defensive fallback: if inbound mapping ever stops translating a
+                // short claim, copy it onto the long claim type the codebase reads.
+                if (context.Principal?.Identity is ClaimsIdentity identity)
+                {
+                    foreach (var (longType, shortType) in new[]
+                    {
+                        (ClaimTypes.NameIdentifier, "sub"),
+                        (ClaimTypes.Role, "role"),
+                        (ClaimTypes.Email, "email")
+                    })
+                    {
+                        if (identity.FindFirst(longType) == null
+                            && identity.FindFirst(shortType)?.Value is { } value)
+                        {
+                            identity.AddClaim(new Claim(longType, value));
+                        }
+                    }
+                }
+                return Task.CompletedTask;
+            }
+        };
+    });
 
 builder.Services.AddAuthorization();
 
@@ -126,6 +190,24 @@ builder.Services.AddHttpContextAccessor();
 
 var app = builder.Build();
 
+using (var scope = app.Services.CreateScope())
+{
+    var services = scope.ServiceProvider;
+    try
+    {
+        await IdentitySeeder.SeedAsync(services);
+    }
+    catch (Exception ex)
+    {
+        var logger = services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "Identity seeding failed");
+        if (!app.Environment.IsDevelopment())
+            throw;
+    }
+}
+
+app.UseSwagger();
+app.UseSwaggerUI();
 app.UseHttpsRedirection();
 app.UseCors("FrontendPolicy");
 app.UseAuthentication();

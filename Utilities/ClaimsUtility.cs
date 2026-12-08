@@ -5,8 +5,8 @@ namespace SeamsApp.Utilities
     public static class ClaimsUtility
     {
         /// <summary>
-        /// Extracts and validates the UserId from the current Identity principal
-        /// (populated from the auth cookie by the Identity cookie handler).
+        /// Extracts and validates the UserId from the current bearer principal
+        /// (the access token's <c>sub</c> claim, inbound-mapped to NameIdentifier).
         /// </summary>
         /// <param name="httpContext">The current HttpContext.</param>
         /// <returns>The UserId as an integer, or throws UnauthorizedAccessException if invalid.</returns>

@@ -1,17 +1,22 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using SeamsApp.Utilities;
 
 namespace SeamsApp.Tests;
 
 /// <summary>
-/// The bearer access-token tracer: sign-in issues a short-lived JWT, protected
-/// endpoints accept it, and role doors behave exactly as they do under cookie
-/// authentication. All assertions are made over real HTTP against the real
-/// sign-in endpoint.
+/// Access-token-only bearer auth: sign-in issues a short-lived JWT (there is no
+/// refresh token, so expiry means signing in again), protected endpoints accept
+/// it, cookies authenticate nothing, and role doors behave exactly as they did
+/// under cookie authentication. All assertions are made over real HTTP against
+/// the real sign-in endpoint.
 /// </summary>
 public class BearerTokenTests
 {
@@ -41,6 +46,13 @@ public class BearerTokenTests
         // The existing response fields are untouched.
         Assert.Equal(SeamsWebApplicationFactory.SuperAdminEmail, body.GetProperty("email").GetString());
         Assert.Equal(Roles.SuperAdmin, body.GetProperty("role").GetString());
+
+        // Access-token-only contract (owner decision): no refresh token is
+        // issued in any field, and no auth cookie is set on sign-in.
+        Assert.False(body.TryGetProperty("refreshToken", out _));
+        var hasAuthCookie = response.Headers.TryGetValues("Set-Cookie", out var cookies)
+            && cookies.Any(c => c.StartsWith("seams.auth=", StringComparison.OrdinalIgnoreCase));
+        Assert.False(hasAuthCookie);
     }
 
     [Fact]
@@ -88,16 +100,79 @@ public class BearerTokenTests
     }
 
     [Fact]
-    public async Task Cookie_authentication_still_works_while_bearer_is_added()
+    public async Task An_expired_access_token_is_rejected()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var session = app.CreateSession();
+        session.Client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", CreateExpiredToken());
+
+        var me = await session.GetAsync("/api/auth/me");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cookie_only_authentication_is_rejected()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var session = app.CreateSession();
+
+        // The hard cutover deleted the cookie scheme: a request carrying only a
+        // (legacy) seams.auth cookie, and no bearer token, authenticates nothing.
+        session.Client.DefaultRequestHeaders.Add("Cookie", "seams.auth=legacy-cookie-value");
+        var me = await session.GetAsync("/api/auth/me");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_requires_a_bearer_token_and_returns_no_content()
     {
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var session = await app.LoginAsSuperAdminAsync();
 
-        // The expand step must not break existing cookie clients: replay only the cookie.
-        session.UseCookieAuthentication();
-        var me = await session.GetAsync("/api/auth/me");
+        var logout = await session.Client.PostAsync("/api/auth/logout", null);
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
 
-        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        var anonymousLogout = await app.CreateSession().Client.PostAsync("/api/auth/logout", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousLogout.StatusCode);
+    }
+
+    [Fact]
+    public async Task There_is_no_refresh_endpoint()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+
+        // Owner decision: no refresh concept at all — no endpoint, no rotation.
+        // An expired access token means signing in again.
+        var refresh = await app.CreateSession().PostAsJsonAsync("/api/auth/refresh", new { });
+
+        Assert.Equal(HttpStatusCode.NotFound, refresh.StatusCode);
+    }
+
+    private static string CreateExpiredToken()
+    {
+        var now = DateTime.UtcNow;
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Subject = new ClaimsIdentity(new[]
+            {
+                new Claim(JwtRegisteredClaimNames.Sub, "1"),
+                new Claim(JwtRegisteredClaimNames.Email, SeamsWebApplicationFactory.SuperAdminEmail),
+                new Claim("role", Roles.SuperAdmin),
+                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N"))
+            }),
+            Issuer = SeamsWebApplicationFactory.JwtIssuer,
+            Audience = SeamsWebApplicationFactory.JwtAudience,
+            IssuedAt = now.AddMinutes(-20),
+            NotBefore = now.AddMinutes(-20),
+            Expires = now.AddMinutes(-10),
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SeamsWebApplicationFactory.JwtKey)),
+                SecurityAlgorithms.HmacSha256)
+        };
+        return new JsonWebTokenHandler().CreateToken(descriptor);
     }
 
     [Fact]

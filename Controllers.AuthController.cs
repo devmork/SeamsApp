@@ -1,22 +1,24 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.IdentityModel.Tokens;
 using SeamsApp.DTOs.Auth;
 using SeamsApp.Interfaces.Services.Commands;
-using SeamsApp.Services.Commands;
-using System.Security.Claims;
+using SeamsApp.Utilities;
 
 namespace SeamsApp.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/auth")]
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
+    private readonly IStudentApplicationService _studentApplicationService;
 
-    public AuthController(IAuthService authService)
+    public AuthController(
+        IAuthService authService,
+        IStudentApplicationService studentApplicationService)
     {
         _authService = authService;
+        _studentApplicationService = studentApplicationService;
     }
 
     [HttpPost("login")]
@@ -46,8 +48,42 @@ public class AuthController : ControllerBase
     [Authorize]
     public async Task<IActionResult> Me()
     {
-        var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        var userId = ClaimsUtility.GetUserIdFromClaims(HttpContext);
         var response = await _authService.GetCurrentUserAsync(userId);
-        return Ok(response);
+        return response == null ? Unauthorized() : Ok(response);
+    }
+
+    [HttpPost("verify-email")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailRequest req)
+    {
+        try
+        {
+            await _studentApplicationService.VerifyEmailAsync(req.Email, req.Code);
+            return Ok();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { Error = ex.Message });
+        }
+    }
+
+    [HttpPost("resend-verification")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ResendVerification([FromBody] ResendVerificationRequest req)
+    {
+        try
+        {
+            await _studentApplicationService.ResendVerificationAsync(req.Email);
+            return Ok();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { Error = ex.Message });
+        }
     }
 }

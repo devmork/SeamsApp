@@ -24,6 +24,11 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
     public const string SuperAdminEmail = "super-admin@test.local";
     public const string SuperAdminPassword = "Super-Admin123!";
 
+    /// <summary>Hermetic JWT issuer/audience/signing key for the suite (see ConfigureWebHost).</summary>
+    public const string JwtIssuer = "seams-tests";
+    public const string JwtAudience = "seams-tests";
+    public const string JwtKey = "test-jwt-signing-key-at-least-32-bytes-long!";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Development keeps a startup seeding failure (schema not yet created) non-fatal;
@@ -36,9 +41,9 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         builder.UseSetting("AttendanceQr:SigningKey", "test-attendance-qr-signing-key");
         // Hermetic bearer access-token configuration: startup refuses a missing or
         // short signing key, so the suite provides its own 32+ byte key.
-        builder.UseSetting("Jwt:Issuer", "seams-tests");
-        builder.UseSetting("Jwt:Audience", "seams-tests");
-        builder.UseSetting("Jwt:Key", "test-jwt-signing-key-at-least-32-bytes-long!");
+        builder.UseSetting("Jwt:Issuer", JwtIssuer);
+        builder.UseSetting("Jwt:Audience", JwtAudience);
+        builder.UseSetting("Jwt:Key", JwtKey);
 
         builder.ConfigureServices(services =>
         {
@@ -103,9 +108,9 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
     {
         // https avoids the UseHttpsRedirection hop; TestServer does not perform real TLS.
         BaseAddress = new Uri("https://localhost"),
-        // The session manages its own credentials (bearer header, or an explicitly
-        // replayed cookie) so a request can never be authenticated by an ambient
-        // cookie jar. This keeps the bearer tests honest.
+        // The session manages its own credentials (the bearer header explicitly)
+        // so a request can never be authenticated by an ambient cookie jar.
+        // This keeps the bearer tests honest.
         HandleCookies = false
     }));
 

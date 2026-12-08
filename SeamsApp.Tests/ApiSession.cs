@@ -7,16 +7,15 @@ namespace SeamsApp.Tests;
 
 /// <summary>
 /// A single authenticated session against the test server. Wraps an <see cref="HttpClient"/>
-/// and authenticates with the bearer access token issued by the real sign-in endpoint.
-/// The client deliberately has no ambient cookie jar, so a request is authenticated only
-/// by what the session explicitly sends; a sign-in that is meant to be observed through
-/// the cookie scheme must opt in via <see cref="UseCookieAuthentication"/>.
+/// and authenticates only with the bearer access token issued by the real sign-in
+/// endpoint. The client deliberately has no ambient cookie jar, and sign-in issues
+/// no cookie at all (access-token-only auth), so a request is authenticated only
+/// by the bearer token this session explicitly sends.
 /// Tests drive real HTTP through the real auth pipeline; no internals are touched.
 /// </summary>
 public class ApiSession
 {
     private readonly HttpClient _client;
-    private string? _authCookie;
 
     public ApiSession(HttpClient client)
     {
@@ -29,10 +28,9 @@ public class ApiSession
     public string? AccessToken { get; private set; }
 
     /// <summary>
-    /// POSTs credentials to /api/auth/login and, on success, captures the issued bearer
-    /// access token (and the cookie, for the dual-mode regression check) so subsequent
-    /// requests authenticate. Returns the raw response so tests can also assert on
-    /// failed logins.
+    /// POSTs credentials to /api/auth/login and, on success, captures the issued
+    /// bearer access token so subsequent requests authenticate. Returns the raw
+    /// response so tests can also assert on failed logins.
     /// </summary>
     public async Task<HttpResponseMessage> LoginAsync(string email, string password)
     {
@@ -44,7 +42,6 @@ public class ApiSession
             var body = await response.Content.ReadAsStringAsync();
             response.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
-            _authCookie = ReadAuthCookie(response);
             AccessToken = ReadAccessToken(body);
             UseBearerAuthentication();
         }
@@ -60,33 +57,10 @@ public class ApiSession
             : new AuthenticationHeaderValue("Bearer", AccessToken);
     }
 
-    /// <summary>
-    /// Authenticate subsequent requests with the sign-in cookie instead of the token.
-    /// Used to prove cookie authentication still works while both schemes are alive.
-    /// </summary>
-    public void UseCookieAuthentication()
-    {
-        _client.DefaultRequestHeaders.Authorization = null;
-        _client.DefaultRequestHeaders.Remove("Cookie");
-        if (_authCookie is not null)
-            _client.DefaultRequestHeaders.Add("Cookie", _authCookie);
-    }
-
     public Task<HttpResponseMessage> GetAsync(string url) => _client.GetAsync(url);
 
     public Task<HttpResponseMessage> PostAsJsonAsync<T>(string url, T body) =>
         _client.PostAsJsonAsync(url, body);
-
-    private static string? ReadAuthCookie(HttpResponseMessage response)
-    {
-        if (!response.Headers.TryGetValues("Set-Cookie", out var cookies)) return null;
-
-        var auth = cookies.FirstOrDefault(c =>
-            c.StartsWith("seams.auth=", StringComparison.OrdinalIgnoreCase));
-
-        // Keep only the "seams.auth=value" pair; drop attributes (path, expiry, flags).
-        return auth?.Split(';')[0];
-    }
 
     private static string? ReadAccessToken(string body)
     {
