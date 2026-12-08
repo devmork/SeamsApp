@@ -47,3 +47,30 @@ _Avoid_: scan, log entry, attendance (alone)
 **StudentApplication**:
 A student's self-service request to join, with statuses unverified, pending, approved, and rejected. Approval creates the student's account.
 _Avoid_: signup request, enrollment form, application (alone)
+
+## Authentication
+
+**Access token**:
+A short-lived JWT bearer credential issued by a successful login. It identifies
+the account, is sent in the `Authorization: Bearer <token>` header, and expires
+without renewal; the user must log in again. An access token is not a refresh
+token and does not create a server session.
+
+**Authentication**:
+The process of establishing that a request presents a valid access token for a
+current account. Seams has one authentication scheme: JWT bearer. It does not
+authenticate cookies, `seams.auth`, credentialed requests, or CSRF/XSRF tokens.
+
+**Authorization**:
+The process of deciding whether an authenticated account may perform an
+operation. The database's current account status and current role are
+authoritative for every protected request. A missing, invalid, expired, or
+inactive/deleted account results in `401 Unauthorized`; an authenticated account
+whose role is insufficient results in `403 Forbidden`.
+
+**Server session**:
+A server-maintained authenticated session. Seams does not use server sessions:
+logout returns bodyless `204 No Content` and the client discards its access
+token. The token-backed SPA session is client-held state, not a server session.
+
+_Avoid_: refresh token, cookie session, ambient credential
