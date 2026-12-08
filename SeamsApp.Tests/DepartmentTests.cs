@@ -15,13 +15,6 @@ public class DepartmentTests
 {
     private const string Password = "Test-User123!";
 
-    private static async Task<SeamsWebApplicationFactory> NewAppAsync()
-    {
-        var factory = new SeamsWebApplicationFactory();
-        await factory.InitializeAsync();
-        return factory;
-    }
-
     private static async Task<(int DepartmentId, string AdminEmail)> CreateDepartmentAsync(
         ApiSession superAdmin, string name = "CCS")
     {
@@ -44,7 +37,7 @@ public class DepartmentTests
     [Fact]
     public async Task The_super_admin_registers_a_department_and_its_admin_can_log_in()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         var (departmentId, adminEmail) = await CreateDepartmentAsync(superAdmin);
@@ -68,7 +61,7 @@ public class DepartmentTests
     [Fact]
     public async Task Registering_a_department_with_an_existing_accounts_email_is_refused_and_creates_nothing()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         // An existing account (here: a first department's admin) cannot be reused as
@@ -90,7 +83,7 @@ public class DepartmentTests
     [Fact]
     public async Task A_department_name_cannot_be_registered_twice()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         var name = $"Dup-{Guid.NewGuid():N}";
@@ -107,7 +100,7 @@ public class DepartmentTests
     [Fact]
     public async Task The_alternate_department_admin_creation_path_is_gone()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var (departmentId, _) = await CreateDepartmentAsync(superAdmin);
 
@@ -130,7 +123,7 @@ public class DepartmentTests
     [Fact]
     public async Task A_department_with_an_admin_cannot_be_deleted_but_can_be_deactivated()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var (departmentId, _) = await CreateDepartmentAsync(superAdmin);
 
@@ -147,7 +140,7 @@ public class DepartmentTests
     [Fact]
     public async Task A_department_admin_creates_a_department_officer_account_bound_to_the_department()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var (departmentId, adminEmail) = await CreateDepartmentAsync(superAdmin);
         var tempPassword = app.Email.Sent.Last(e => e.Kind == SentEmailKind.AccountCreated && e.To == adminEmail).Payload;

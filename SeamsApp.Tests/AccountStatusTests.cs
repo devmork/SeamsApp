@@ -12,13 +12,6 @@ namespace SeamsApp.Tests;
 /// </summary>
 public class AccountStatusTests
 {
-    private static async Task<SeamsWebApplicationFactory> NewAppAsync()
-    {
-        var factory = new SeamsWebApplicationFactory();
-        await factory.InitializeAsync();
-        return factory;
-    }
-
     private static async Task<(ApiSession Session, int DepartmentId)> CreateDepartmentAdminAsync(
         SeamsWebApplicationFactory app, ApiSession superAdmin, string departmentName)
     {
@@ -41,7 +34,7 @@ public class AccountStatusTests
     [Fact]
     public async Task The_super_admin_deactivates_and_reactivates_an_account()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         // The officer arrives through the invitation door (department admin invite).
@@ -74,7 +67,7 @@ public class AccountStatusTests
     [Fact]
     public async Task The_super_admin_cannot_deactivate_themselves()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         var me = await superAdmin.GetAsync("/api/auth/me");

@@ -85,6 +85,11 @@ namespace SeamsApp.Services.Commands
             if (attendance.Event == null || attendance.Event.Status != 1)
                 throw new InvalidOperationException("The event for this session is not active.");
 
+            // A department-less session is never student-facing: refuse it like
+            // an unavailable session rather than recording attendance for it.
+            if (attendance.Event.DepartmentId == null)
+                throw new InvalidOperationException("Attendance session is not available.");
+
             // Same attendance window that governs the session: students may only log in
             // between the session's StartTime and EndTime. Session times are naive local
             // wall-clock values (the SPA sends no offset), so compare against local time.

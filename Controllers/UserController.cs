@@ -83,23 +83,8 @@ namespace SeamsApp.Controllers
             }
         }
 
-        [HttpDelete("{userId:int}/roles/{role}")]
-        [Authorize(Roles = Roles.SuperAdmin)]
-        [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
-        [ProducesResponseType(StatusCodes.Status409Conflict)]
-        public async Task<ActionResult<UserResponse>> RemoveRole(int userId, string role)
-        {
-            try
-            {
-                var user = await _userService.RemoveRoleAsync(userId, role);
-                return user == null ? NotFound() : Ok(user);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Conflict(new { Error = ex.Message });
-            }
-        }
+        // No role-removal endpoint: every account holds exactly one role for
+        // its whole life, so no request may leave an account role-less.
     }
 }
 

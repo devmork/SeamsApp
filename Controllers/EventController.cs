@@ -42,8 +42,7 @@ namespace SeamsApp.Controllers
         [ProducesResponseType(typeof(IEnumerable<EventResponse>), StatusCodes.Status200OK)]
         public async Task<ActionResult<IEnumerable<EventResponse>>> GetMyEvents()
         {
-            var userId = ClaimsUtility.GetUserIdFromClaims(HttpContext);
-            var events = await _eventService.GetEventsForUserAsync(userId);
+            var events = await _eventService.GetStudentEventsAsync();
             return Ok(events);
         }
 

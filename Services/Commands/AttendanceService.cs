@@ -63,7 +63,7 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<AttendanceResponse>> GetAllAttendanceAsync()
         {
-            var (_, departmentId) = await GetCallerAsync();
+            var (_, departmentId) = await CallerUtility.GetCallerAsync(_dbContext, _httpContextAccessor);
 
             var query = _dbContext.Attendances.Where(a => a.Status == 1);
             if (departmentId != null)
@@ -138,21 +138,10 @@ namespace SeamsApp.Services.Commands
             return _mapper.Map<AttendanceResponse>(attendance);
         }
 
-        /// <summary>The acting account's user id and department.</summary>
-        private async Task<(int UserId, int? DepartmentId)> GetCallerAsync()
-        {
-            var userId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
-            var user = await _dbContext.Users
-                .Where(u => u.Id == userId)
-                .Select(u => new { u.DepartmentId })
-                .FirstOrDefaultAsync();
-            return (userId, user?.DepartmentId);
-        }
-
         /// <summary>Department staff reach only their department's events; everyone else is unscoped.</summary>
         private async Task<bool> CanReachEventAsync(int eventId)
         {
-            var (_, departmentId) = await GetCallerAsync();
+            var (_, departmentId) = await CallerUtility.GetCallerAsync(_dbContext, _httpContextAccessor);
             var departmentOfEvent = await _dbContext.Events
                 .Where(e => e.EventId == eventId)
                 .Select(e => e.DepartmentId)

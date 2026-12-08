@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using SeamsApp.Data;
+using SeamsApp.Models;
+using SeamsApp.Models.Base;
 using SeamsApp.Utilities;
 
 namespace SeamsApp.Tests;
@@ -12,13 +16,6 @@ namespace SeamsApp.Tests;
 /// </summary>
 public class ScopingTests
 {
-    private static async Task<SeamsWebApplicationFactory> NewAppAsync()
-    {
-        var factory = new SeamsWebApplicationFactory();
-        await factory.InitializeAsync();
-        return factory;
-    }
-
     private sealed record DepartmentWorld(
         ApiSession SuperAdmin,
         ApiSession DepartmentAdmin,
@@ -126,7 +123,7 @@ public class ScopingTests
     [Fact]
     public async Task Department_staff_only_see_their_own_departments_events()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var worldA = await CreateDepartmentWorldAsync(app, superAdmin, $"A-{Guid.NewGuid():N}");
         var worldB = await CreateDepartmentWorldAsync(app, superAdmin, $"B-{Guid.NewGuid():N}");
@@ -147,7 +144,7 @@ public class ScopingTests
     {
         // The reported bug: the department officer's session picker is empty although the event
         // shows in its combobox.
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"Picker-{Guid.NewGuid():N}");
         var (eventId, _) = await CreateEventWithOpenSessionAsync(app, world.DepartmentAdmin, "Picker Event");
@@ -172,7 +169,7 @@ public class ScopingTests
     [Fact]
     public async Task A_department_officer_can_display_the_qr_but_cannot_write_records_or_read_students()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"O-{Guid.NewGuid():N}");
         var (_, attendanceId) = await CreateEventWithOpenSessionAsync(app, world.DepartmentAdmin, "Officer Event");
@@ -195,7 +192,7 @@ public class ScopingTests
     [Fact]
     public async Task A_student_sees_every_department_event_groups_history_by_department_and_scans_any_of_them()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var worldA = await CreateDepartmentWorldAsync(app, superAdmin, "Dept One");
         var worldB = await CreateDepartmentWorldAsync(app, superAdmin, "Dept Two");
@@ -229,9 +226,72 @@ public class ScopingTests
     }
 
     [Fact]
+    public async Task Department_less_events_never_reach_students_and_refuse_at_scan()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var world = await CreateDepartmentWorldAsync(app, superAdmin, $"Bound-{Guid.NewGuid():N}");
+        await CreateEventWithOpenSessionAsync(app, world.DepartmentAdmin, "Bound Event");
+
+        // No API door creates a department-less event/session; seed one directly
+        // (legacy/corrupt shape) to prove students can neither see nor scan it.
+        int departmentLessAttendanceId;
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
+            var now = DateTime.Now;
+            var orphan = new Event
+            {
+                Title = "Orphan Event",
+                StartDate = now.AddDays(-1),
+                EndDate = now.AddDays(1),
+                Status = 1,
+                CreatedBy = 1,
+                DepartmentId = null
+            };
+            db.Events.Add(orphan);
+            await db.SaveChangesAsync();
+            var session = new Attendance
+            {
+                EventId = orphan.EventId,
+                Title = "Orphan session",
+                Date = now,
+                Session = "Morning",
+                LogType = "IN",
+                StartTime = now.AddMinutes(-5),
+                EndTime = now.AddMinutes(30),
+                Status = 1,
+                CreatedBy = 1
+            };
+            db.Attendances.Add(session);
+            await db.SaveChangesAsync();
+            departmentLessAttendanceId = session.AttendanceId;
+        }
+
+        var student = await CreateStudentAsync(app, superAdmin);
+
+        // Student-facing listing includes only department-bound events.
+        var myEvents = await student.GetAsync("/api/event/my-events");
+        var eventTitles = (await myEvents.Content.ReadFromJsonAsync<JsonElement>())
+            .EnumerateArray().Select(e => e.GetProperty("title").GetString()).ToList();
+        Assert.Contains("Bound Event", eventTitles);
+        Assert.DoesNotContain("Orphan Event", eventTitles);
+
+        // Scanning a department-less session is refused like an unavailable one.
+        var token = AttendanceQrTokenUtility.CreateToken(
+            departmentLessAttendanceId,
+            "test-attendance-qr-signing-key",
+            AttendanceQrTokenUtility.DefaultRotationSeconds);
+        var scan = await student.Client.PostAsJsonAsync("/api/attendance-record/scan", new { token });
+        Assert.Equal(HttpStatusCode.Conflict, scan.StatusCode);
+        Assert.Contains("Attendance session is not available.",
+            await scan.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task A_session_inside_its_time_window_is_ongoing_in_the_students_history()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"Live-{Guid.NewGuid():N}");
 

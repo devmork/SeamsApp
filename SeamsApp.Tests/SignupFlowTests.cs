@@ -14,13 +14,6 @@ namespace SeamsApp.Tests;
 /// </summary>
 public class SignupFlowTests
 {
-    private static async Task<SeamsWebApplicationFactory> NewAppAsync()
-    {
-        var factory = new SeamsWebApplicationFactory();
-        await factory.InitializeAsync();
-        return factory;
-    }
-
     private static async Task<int> SignupAsync(
         SeamsWebApplicationFactory app, string email, string schoolStudentId)
     {
@@ -52,7 +45,7 @@ public class SignupFlowTests
     [Fact]
     public async Task Signup_with_an_arbitrary_email_domain_flows_through_otp_to_approval()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         // A domain nothing has ever registered: signup must not infer or consult a school.
@@ -92,7 +85,7 @@ public class SignupFlowTests
     [Fact]
     public async Task Check_availability_reports_free_then_taken_email_and_school_student_id()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
 
         var email = $"avail-{Guid.NewGuid():N}@any-domain.example";
         const string schoolStudentId = "2024-1002";
@@ -117,7 +110,7 @@ public class SignupFlowTests
     [Fact]
     public async Task Signup_with_an_existing_accounts_email_is_refused()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
 
         var signup = await app.CreateSession().PostAsJsonAsync(
             "/api/student-application/signup", new
@@ -136,7 +129,7 @@ public class SignupFlowTests
     [Fact]
     public async Task The_school_endpoints_and_school_invitation_acceptance_are_gone()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         Assert.Equal(HttpStatusCode.NotFound, (await superAdmin.GetAsync("/api/school")).StatusCode);

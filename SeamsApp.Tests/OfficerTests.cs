@@ -15,13 +15,6 @@ namespace SeamsApp.Tests;
 /// </summary>
 public class OfficerTests
 {
-    private static async Task<SeamsWebApplicationFactory> NewAppAsync()
-    {
-        var factory = new SeamsWebApplicationFactory();
-        await factory.InitializeAsync();
-        return factory;
-    }
-
     private sealed record DepartmentWorld(
         ApiSession SuperAdmin,
         ApiSession DepartmentAdmin,
@@ -123,7 +116,7 @@ public class OfficerTests
     [Fact]
     public async Task A_department_admin_invites_a_standalone_officer_with_no_student_record()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"Inv-{Guid.NewGuid():N}");
 
@@ -154,12 +147,23 @@ public class OfficerTests
         officers.EnsureSuccessStatusCode();
         var officerList = (await officers.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToList();
         Assert.Contains(officerList, o => o.GetProperty("email").GetString() == officerEmail);
+
+        // Standalone officers carry no retained student fields on the wire.
+        var listedOfficer = officerList.Single(o => o.GetProperty("email").GetString() == officerEmail);
+        Assert.False(listedOfficer.TryGetProperty("firstName", out _));
+        Assert.False(listedOfficer.TryGetProperty("middleName", out _));
+        Assert.False(listedOfficer.TryGetProperty("lastName", out _));
+        Assert.False(listedOfficer.TryGetProperty("suffix", out _));
+        Assert.False(listedOfficer.TryGetProperty("schoolStudentId", out _));
+        Assert.False(listedOfficer.TryGetProperty("yearLevel", out _));
+        Assert.False(listedOfficer.TryGetProperty("course", out _));
+        Assert.False(listedOfficer.TryGetProperty("photoUrl", out _));
     }
 
     [Fact]
     public async Task Inviting_an_email_that_already_belongs_to_an_account_is_refused_and_converts_nothing()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"Col-{Guid.NewGuid():N}");
 
@@ -182,7 +186,7 @@ public class OfficerTests
     [Fact]
     public async Task The_promote_and_demote_officer_endpoints_no_longer_exist()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"PD-{Guid.NewGuid():N}");
 
@@ -216,7 +220,7 @@ public class OfficerTests
     [Fact]
     public async Task A_department_admin_cannot_remove_another_departments_officer()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var worldA = await CreateDepartmentWorldAsync(app, superAdmin, $"A-{Guid.NewGuid():N}");
         var worldB = await CreateDepartmentWorldAsync(app, superAdmin, $"B-{Guid.NewGuid():N}");
@@ -239,7 +243,7 @@ public class OfficerTests
     [Fact]
     public async Task Removal_hard_deletes_the_officer_so_login_is_denied_and_the_email_can_be_reinvited()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"Rem-{Guid.NewGuid():N}");
 
@@ -286,7 +290,7 @@ public class OfficerTests
     [Fact]
     public async Task The_super_admin_can_remove_a_department_officer_from_any_department()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"SA-{Guid.NewGuid():N}");
 
@@ -301,7 +305,7 @@ public class OfficerTests
     [Fact]
     public async Task Removal_refuses_non_officer_accounts_and_callers_outside_the_admin_seats()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"Deny-{Guid.NewGuid():N}");
 

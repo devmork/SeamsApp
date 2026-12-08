@@ -66,6 +66,14 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
     /// <summary>Outbox of emails the app has sent, for assertions without network.</summary>
     public InMemoryEmailService Email => Services.GetRequiredService<InMemoryEmailService>();
 
+    /// <summary>Creates a factory and initializes its disposable database and seeded identity.</summary>
+    public static async Task<SeamsWebApplicationFactory> CreateInitializedAsync()
+    {
+        var factory = new SeamsWebApplicationFactory();
+        await factory.InitializeAsync();
+        return factory;
+    }
+
     /// <summary>
     /// Builds the host (running Program.cs), creates the database schema, and re-runs the
     /// identity seeder now that the schema exists. Safe to call from every test; only the

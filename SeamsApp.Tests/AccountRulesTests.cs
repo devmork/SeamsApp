@@ -9,7 +9,7 @@ namespace SeamsApp.Tests;
 /// One-door account rules (#48): there is no generic user-creation endpoint —
 /// students arrive only via approved applications, department admins only via
 /// department registration, officers only via Department Admin invitation, and
-/// the Super Admin seat is the single seeded account. Role assignment/removal
+/// the Super Admin seat is the single seeded account. Role assignment
 /// is Super-Admin-only, leaves exactly one role via the replace mechanism, and
 /// cannot reintroduce the deleted student↔officer transitions or convert an
 /// existing account into another seat. Only the Super Admin deactivates or
@@ -19,13 +19,6 @@ namespace SeamsApp.Tests;
 public class AccountRulesTests
 {
     private const string Password = "Test-User123!";
-
-    private static async Task<SeamsWebApplicationFactory> NewAppAsync()
-    {
-        var factory = new SeamsWebApplicationFactory();
-        await factory.InitializeAsync();
-        return factory;
-    }
 
     private static async Task<List<JsonElement>> UsersAsync(ApiSession superAdmin)
     {
@@ -127,7 +120,7 @@ public class AccountRulesTests
     [Fact]
     public async Task There_is_no_generic_user_creation_path_for_any_role()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var (departmentId, _, _) = await CreateDepartmentAsync(app, superAdmin);
 
@@ -161,7 +154,7 @@ public class AccountRulesTests
     [Fact]
     public async Task The_super_admin_seat_cannot_be_assigned_or_stripped()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         // No existing account can be given the super admin seat.
@@ -193,7 +186,7 @@ public class AccountRulesTests
     [Fact]
     public async Task Role_assignment_cannot_reintroduce_deleted_transitions()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var (_, adminEmail, departmentAdmin) = await CreateDepartmentAsync(app, superAdmin);
         var departmentAdminId = await UserIdByEmailAsync(superAdmin, adminEmail);
@@ -234,25 +227,31 @@ public class AccountRulesTests
         Assert.Equal(Roles.DepartmentOfficer,
             (await UserAsync(superAdmin, officerEmail)).GetProperty("role").GetString());
 
-        // Remove-then-assign cannot smuggle a conversion past the guards: a
-        // role-less account cannot be assigned any seat through this endpoint
-        // (each seat has its own single creation door).
+        // Role removal no longer exists: attempting it cannot leave an account
+        // role-less, and the assign side still refuses every conversion (each
+        // seat has its own single creation door).
         var (secondStudentEmail, _) = await CreateStudentAsync(app, superAdmin);
         var secondStudentId = await UserIdByEmailAsync(superAdmin, secondStudentEmail);
         var remove = await superAdmin.Client.DeleteAsync(
             $"/api/user/{secondStudentId}/roles/{Roles.Student}");
-        Assert.Equal(HttpStatusCode.OK, remove.StatusCode);
-        Assert.Equal(JsonValueKind.Null,
-            (await UserAsync(superAdmin, secondStudentEmail)).GetProperty("role").ValueKind);
+        Assert.Equal(HttpStatusCode.NotFound, remove.StatusCode);
+        Assert.Equal(Roles.Student,
+            (await UserAsync(superAdmin, secondStudentEmail)).GetProperty("role").GetString());
 
         await AssertAssignRefused(secondStudentId, Roles.DepartmentOfficer);
-        await AssertAssignRefused(secondStudentId, Roles.Student);
+
+        // Re-assigning the account's current role remains the allowed no-op.
+        var sameRoleStudent = await superAdmin.Client.PostAsJsonAsync(
+            $"/api/user/{secondStudentId}/roles", new { role = Roles.Student });
+        Assert.Equal(HttpStatusCode.OK, sameRoleStudent.StatusCode);
+        Assert.Equal(Roles.Student,
+            (await UserAsync(superAdmin, secondStudentEmail)).GetProperty("role").GetString());
     }
 
     [Fact]
     public async Task The_super_admin_deactivates_and_reactivates_any_account_except_itself()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         // A student (created through the application door).
@@ -293,7 +292,7 @@ public class AccountRulesTests
     [Fact]
     public async Task The_super_admin_cannot_deactivate_itself_and_the_error_says_so()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         var me = await superAdmin.GetAsync("/api/auth/me");
@@ -313,7 +312,7 @@ public class AccountRulesTests
     [Fact]
     public async Task A_department_admin_cannot_deactivate_or_reactivate_any_account()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var (_, _, departmentAdmin) = await CreateDepartmentAsync(app, superAdmin);
 

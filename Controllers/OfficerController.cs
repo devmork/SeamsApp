@@ -18,7 +18,7 @@ namespace SeamsApp.Controllers
             _officerService = officerService;
         }
 
-        /// <summary>Invites a brand-new officer account into the caller's department (temporary password emailed).</summary>
+        /// <summary>Invites a brand-new department officer account into the caller's department (temporary password emailed).</summary>
         [HttpPost("accounts")]
         [Authorize(Roles = Roles.DepartmentAdmin)]
         [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]

@@ -112,15 +112,7 @@ namespace SeamsApp.Services.Commands
             return users.Select(user => new OfficerResponse
             {
                 UserId = user.Id,
-                Email = user.Email ?? string.Empty,
-                FirstName = string.Empty,
-                MiddleName = string.Empty,
-                LastName = string.Empty,
-                Suffix = string.Empty,
-                SchoolStudentId = string.Empty,
-                YearLevel = string.Empty,
-                Course = string.Empty,
-                PhotoUrl = string.Empty
+                Email = user.Email ?? string.Empty
             }).ToList();
         }
     }

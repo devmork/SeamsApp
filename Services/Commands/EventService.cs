@@ -24,7 +24,7 @@ namespace SeamsApp.Services.Commands
         }
         public async Task<EventRequest> CreateEventAsync(EventRequest request)
         {
-            var (userId, departmentId) = await GetCallerAsync();
+            var (userId, departmentId) = await CallerUtility.GetCallerAsync(_dbContext, _httpContextAccessor);
 
             var newEvent = _mapper.Map<Event>(request);
             newEvent.Status = 1;
@@ -37,24 +37,13 @@ namespace SeamsApp.Services.Commands
             return _mapper.Map<EventRequest>(newEvent);
         }
 
-        /// <summary>The acting account's user id and department.</summary>
-        private async Task<(int UserId, int? DepartmentId)> GetCallerAsync()
-        {
-            var userId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
-            var user = await _dbContext.Users
-                .Where(u => u.Id == userId)
-                .Select(u => new { u.DepartmentId })
-                .FirstOrDefaultAsync();
-            return (userId, user?.DepartmentId);
-        }
-
         /// <summary>
         /// Department staff only ever see their own department's events; everyone
         /// else is unscoped.
         /// </summary>
         private async Task<bool> CanReachEventAsync(Event e)
         {
-            var (_, departmentId) = await GetCallerAsync();
+            var (_, departmentId) = await CallerUtility.GetCallerAsync(_dbContext, _httpContextAccessor);
             if (departmentId != null)
                 return e.DepartmentId == departmentId;
             return true;
@@ -90,7 +79,7 @@ namespace SeamsApp.Services.Commands
 
         public async Task<IEnumerable<EventResponse>> GetAllEventAsync()
         {
-            var (_, departmentId) = await GetCallerAsync();
+            var (_, departmentId) = await CallerUtility.GetCallerAsync(_dbContext, _httpContextAccessor);
 
             var query = _dbContext.Events.Where(e => e.Status == 1);
             if (departmentId != null)
@@ -102,11 +91,12 @@ namespace SeamsApp.Services.Commands
             return _mapper.Map<IEnumerable<EventResponse>>(events);
         }
 
-        public async Task<IEnumerable<EventResponse>> GetEventsForUserAsync(int userId)
+        public async Task<IEnumerable<EventResponse>> GetStudentEventsAsync()
         {
-            // A student sees every event, whichever department staged it.
+            // Students are department-less but may attend any department's
+            // events; department-less events are never student-facing.
             var events = await _dbContext.Events
-                .Where(e => e.Status == 1)
+                .Where(e => e.Status == 1 && e.DepartmentId != null)
                 .ToListAsync();
             return _mapper.Map<IEnumerable<EventResponse>>(events);
         }

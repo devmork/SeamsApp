@@ -12,13 +12,6 @@ namespace SeamsApp.Tests;
 /// </summary>
 public class SuperAdminSeatTests
 {
-    private static async Task<SeamsWebApplicationFactory> NewAppAsync()
-    {
-        var factory = new SeamsWebApplicationFactory();
-        await factory.InitializeAsync();
-        return factory;
-    }
-
     /// <summary>One department with its admin logged in, registered by the super admin through the real flow.</summary>
     private static async Task<ApiSession> CreateDepartmentAdminAsync(
         SeamsWebApplicationFactory app, ApiSession superAdmin)
@@ -40,7 +33,7 @@ public class SuperAdminSeatTests
     [Fact]
     public async Task The_seeded_super_admin_covers_the_merged_admin_surfaces()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         // Former ceo group (users; schools no longer exist).
@@ -56,7 +49,7 @@ public class SuperAdminSeatTests
     [Fact]
     public async Task The_super_admin_reads_students_but_not_operational_data()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         // The union seat keeps the former school-admin student surface...
@@ -78,7 +71,7 @@ public class SuperAdminSeatTests
     [Fact]
     public async Task The_seeded_super_admin_registers_a_department()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         var adminEmail = $"da-{Guid.NewGuid():N}@test.local";
@@ -112,7 +105,7 @@ public class SuperAdminSeatTests
     [Fact]
     public async Task The_seeded_super_admin_deactivates_any_account_but_not_themselves()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         // The officer arrives through the invitation door (department admin invite).

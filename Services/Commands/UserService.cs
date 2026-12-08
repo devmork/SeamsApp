@@ -9,8 +9,10 @@ using SeamsApp.Utilities;
 namespace SeamsApp.Services.Commands
 {
     /// <summary>
-    /// Account administration for the super admin: list/view accounts, assign or
-    /// remove roles on ordinary accounts, and deactivate/reactivate accounts.
+    /// Account administration for the super admin: list/view accounts, assign
+    /// roles on ordinary accounts, and deactivate/reactivate accounts. There is
+    /// deliberately no role-removal operation: an account holds exactly one
+    /// role for its whole life and may never be left role-less.
     ///
     /// There is deliberately no generic account-creation method here: every role
     /// has exactly one creation door (the seeded super admin, department
@@ -83,10 +85,9 @@ namespace SeamsApp.Services.Commands
             {
                 // No cross-seat conversion: assigning a different role would mint
                 // that seat outside its single creation door (student → officer
-                // promotion, officer → student demotion, conversion into a
-                // department admin, or any assignment onto a role-less account
-                // created by an earlier removal). Re-assigning the account's
-                // current role is the only operation allowed here.
+                // promotion, officer → student demotion, or conversion into a
+                // department admin). Re-assigning the account's current role is
+                // the only operation allowed here.
                 throw new InvalidOperationException(
                     $"An account's role cannot be changed to '{normalizedRole}': each role is created only " +
                     "through its own door (approved student application, department registration, or " +
@@ -96,36 +97,6 @@ namespace SeamsApp.Services.Commands
             // Single-role app: assigning the current role replaces any role the
             // user already has, leaving exactly one role.
             await IdentityRoleUtility.ReplaceRoleAsync(_userManager, user, normalizedRole);
-
-            return await ToResponseAsync(user);
-        }
-
-        public async Task<UserResponse?> RemoveRoleAsync(int userId, string role)
-        {
-            var normalizedRole = NormalizeRole(role);
-
-            // Only a super admin may remove roles.
-            var httpContext = _httpContextAccessor.HttpContext;
-            if (httpContext?.User?.IsInRole(Roles.SuperAdmin) != true)
-                throw new InvalidOperationException("You are not allowed to remove roles.");
-
-            var user = await _userManager.FindByIdAsync(userId.ToString());
-            if (user == null) return null;
-
-            // The super admin seat is fixed and never removable — not even by
-            // naming the seat's own role against the seeded account.
-            if (await _userManager.IsInRoleAsync(user, Roles.SuperAdmin))
-                throw new InvalidOperationException("The super admin seat is fixed and cannot be removed.");
-
-            if (!await _userManager.IsInRoleAsync(user, normalizedRole))
-                return await ToResponseAsync(user);
-
-            var result = await _userManager.RemoveFromRoleAsync(user, normalizedRole);
-            if (!result.Succeeded)
-            {
-                throw new InvalidOperationException(
-                    $"Failed to remove role: {string.Join("; ", result.Errors.Select(e => e.Description))}");
-            }
 
             return await ToResponseAsync(user);
         }

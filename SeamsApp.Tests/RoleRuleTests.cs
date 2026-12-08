@@ -12,13 +12,6 @@ namespace SeamsApp.Tests;
 /// </summary>
 public class RoleRuleTests
 {
-    private static async Task<SeamsWebApplicationFactory> NewAppAsync()
-    {
-        var factory = new SeamsWebApplicationFactory();
-        await factory.InitializeAsync();
-        return factory;
-    }
-
     private static async Task<(ApiSession Session, int DepartmentId)> CreateDepartmentAdminAsync(
         SeamsWebApplicationFactory app, ApiSession superAdmin, string departmentName)
     {
@@ -41,7 +34,7 @@ public class RoleRuleTests
     [Fact]
     public async Task The_super_admin_seat_is_fixed()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
 
         var createSuperAdmin = await superAdmin.Client.PostAsJsonAsync("/api/user", new
@@ -69,14 +62,21 @@ public class RoleRuleTests
         var superAdminId = (await allUsers.Content.ReadFromJsonAsync<JsonElement>())
             .EnumerateArray().Single(u => u.GetProperty("role").GetString() == Roles.SuperAdmin)
             .GetProperty("id").GetInt32();
+        // Role removal no longer exists at all: no account may ever be left
+        // role-less through the API, so the endpoint is gone and the seat stands.
         var removeSuperAdmin = await superAdmin.Client.DeleteAsync($"/api/user/{superAdminId}/roles/{Roles.SuperAdmin}");
-        Assert.Equal(HttpStatusCode.Conflict, removeSuperAdmin.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, removeSuperAdmin.StatusCode);
+        var usersAfter = await superAdmin.GetAsync("/api/user");
+        Assert.Equal(Roles.SuperAdmin,
+            (await usersAfter.Content.ReadFromJsonAsync<JsonElement>())
+                .EnumerateArray().Single(u => u.GetProperty("id").GetInt32() == superAdminId)
+                .GetProperty("role").GetString());
     }
 
     [Fact]
     public async Task Role_changes_are_super_admin_only()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var (departmentAdmin, _) = await CreateDepartmentAdminAsync(
             app, superAdmin, $"D-{Guid.NewGuid():N}");
@@ -92,14 +92,19 @@ public class RoleRuleTests
             $"/api/user/{targetId}/roles", new { role = Roles.Student });
         Assert.Equal(HttpStatusCode.Forbidden, assign.StatusCode);
 
+        // Role removal is gone entirely (not merely forbidden): the target
+        // keeps its single role.
         var remove = await departmentAdmin.Client.DeleteAsync($"/api/user/{targetId}/roles/{Roles.DepartmentOfficer}");
-        Assert.Equal(HttpStatusCode.Forbidden, remove.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, remove.StatusCode);
+        var target = await superAdmin.GetAsync($"/api/user/{targetId}");
+        Assert.Equal(Roles.DepartmentOfficer,
+            (await target.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("role").GetString());
     }
 
     [Fact]
     public async Task A_removed_department_officer_no_longer_exists()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var (departmentAdmin, _) = await CreateDepartmentAdminAsync(app, superAdmin, $"D-{Guid.NewGuid():N}");
 
@@ -126,7 +131,7 @@ public class RoleRuleTests
     [Fact]
     public async Task The_department_officer_list_and_session_qr_are_department_scoped()
     {
-        using var app = await NewAppAsync();
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var (adminA, _) = await CreateDepartmentAdminAsync(app, superAdmin, $"A-{Guid.NewGuid():N}");
         var (adminB, _) = await CreateDepartmentAdminAsync(app, superAdmin, $"B-{Guid.NewGuid():N}");
