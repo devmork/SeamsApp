@@ -148,17 +148,8 @@ builder.Services.AddAuthentication(options =>
                 // The database is authoritative for authorization. A valid account
                 // must have exactly one of the four application roles; malformed
                 // role state is an authentication failure, not an unprivileged user.
-                var databaseRoles = (await userManager.GetRolesAsync(user)).ToList();
-                var validRoles = new HashSet<string>(
-                    new[]
-                    {
-                        Roles.SuperAdmin,
-                        Roles.DepartmentAdmin,
-                        Roles.DepartmentOfficer,
-                        Roles.Student
-                    },
-                    StringComparer.Ordinal);
-                if (databaseRoles.Count != 1 || !validRoles.Contains(databaseRoles[0]))
+                var databaseRoles = await userManager.GetRolesAsync(user);
+                if (!IdentityRoleUtility.TryGetCanonicalRole(databaseRoles, out var databaseRole))
                 {
                     context.Fail("The account has an invalid role assignment.");
                     return;
@@ -170,7 +161,7 @@ builder.Services.AddAuthentication(options =>
                 foreach (var claim in identity.FindAll("role").ToList())
                     identity.RemoveClaim(claim);
 
-                identity.AddClaim(new Claim(ClaimTypes.Role, databaseRoles[0]));
+                identity.AddClaim(new Claim(ClaimTypes.Role, databaseRole));
             }
         };
     });
