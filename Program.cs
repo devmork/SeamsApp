@@ -105,27 +105,55 @@ builder.Services.AddAuthentication(options =>
         };
         options.Events = new JwtBearerEvents
         {
-            OnTokenValidated = context =>
+            OnTokenValidated = async context =>
             {
                 // Defensive fallback: if inbound mapping ever stops translating a
                 // short claim, copy it onto the long claim type the codebase reads.
-                if (context.Principal?.Identity is ClaimsIdentity identity)
+                if (context.Principal?.Identity is not ClaimsIdentity identity)
                 {
-                    foreach (var (longType, shortType) in new[]
+                    context.Fail("The access token has no usable identity.");
+                    return;
+                }
+
+                foreach (var (longType, shortType) in new[]
+                {
+                    (ClaimTypes.NameIdentifier, "sub"),
+                    (ClaimTypes.Role, "role"),
+                    (ClaimTypes.Email, "email")
+                })
+                {
+                    if (identity.FindFirst(longType) == null
+                        && identity.FindFirst(shortType)?.Value is { } value)
                     {
-                        (ClaimTypes.NameIdentifier, "sub"),
-                        (ClaimTypes.Role, "role"),
-                        (ClaimTypes.Email, "email")
-                    })
-                    {
-                        if (identity.FindFirst(longType) == null
-                            && identity.FindFirst(shortType)?.Value is { } value)
-                        {
-                            identity.AddClaim(new Claim(longType, value));
-                        }
+                        identity.AddClaim(new Claim(longType, value));
                     }
                 }
-                return Task.CompletedTask;
+
+                var userIdClaim = identity.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (!int.TryParse(userIdClaim, out var userId))
+                {
+                    context.Fail("The access token has no valid account identifier.");
+                    return;
+                }
+
+                var userManager = context.HttpContext.RequestServices
+                    .GetRequiredService<UserManager<User>>();
+                var user = await userManager.FindByIdAsync(userId.ToString());
+                if (user is null || user.IsActive != 1)
+                {
+                    context.Fail("The account no longer exists or is inactive.");
+                    return;
+                }
+
+                // The database is authoritative for authorization. Replace all
+                // token role claims so a role change takes effect immediately.
+                foreach (var claim in identity.FindAll(ClaimTypes.Role).ToList())
+                    identity.RemoveClaim(claim);
+                foreach (var claim in identity.FindAll("role").ToList())
+                    identity.RemoveClaim(claim);
+
+                foreach (var role in await userManager.GetRolesAsync(user))
+                    identity.AddClaim(new Claim(ClaimTypes.Role, role));
             }
         };
     });
