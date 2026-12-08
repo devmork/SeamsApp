@@ -79,8 +79,6 @@ public sealed class CurrentAccountStateTests
         var user = await userManager.FindByIdAsync(userId.ToString());
         Assert.NotNull(user);
 
-        var currentRoles = await userManager.GetRolesAsync(user);
-        Assert.True((await userManager.RemoveFromRolesAsync(user, currentRoles)).Succeeded);
-        Assert.True((await userManager.AddToRoleAsync(user, role)).Succeeded);
+        await IdentityRoleUtility.ReplaceRoleAsync(userManager, user, role);
     }
 }
