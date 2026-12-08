@@ -1,6 +1,6 @@
 # JWT Bearer Auth Cutover
 
-**Status: accepted**
+**Status: superseded by [ADR 0004](0004-refresh-tokens.md) (its no-refresh rule only)**
 
 ## Context
 

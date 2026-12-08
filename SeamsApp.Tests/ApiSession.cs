@@ -9,8 +9,8 @@ namespace SeamsApp.Tests;
 /// A single authenticated session against the test server. Wraps an <see cref="HttpClient"/>
 /// and authenticates only with the bearer access token issued by the real sign-in
 /// endpoint. The client deliberately has no ambient cookie jar, and sign-in issues
-/// no cookie at all (access-token-only auth), so a request is authenticated only
-/// by the bearer token this session explicitly sends.
+/// no cookie at all (bearer access token plus refresh token in the body), so a
+/// request is authenticated only by the bearer token this session explicitly sends.
 /// Tests drive real HTTP through the real auth pipeline; no internals are touched.
 /// </summary>
 public class ApiSession
