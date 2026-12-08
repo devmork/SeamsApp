@@ -46,15 +46,13 @@ namespace SeamsApp.Migrations
                 name: "ProgramId",
                 table: "StudentApplications",
                 type: "int",
-                nullable: false,
-                defaultValue: 0);
+                nullable: false);
 
             migrationBuilder.AddColumn<int>(
                 name: "YearLevelId",
                 table: "StudentApplications",
                 type: "int",
-                nullable: false,
-                defaultValue: 0);
+                nullable: false);
 
             migrationBuilder.CreateTable(
                 name: "EventYearLevels",
