@@ -5,7 +5,7 @@ using SeamsApp.DTOs.AttendanceRecords;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Utilities;
 
-namespace SeamsApp.Services.Commands
+namespace SeamsApp.Services
 {
     public class AttendanceQrService : IAttendanceQrService
     {

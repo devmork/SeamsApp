@@ -3,7 +3,7 @@ using SeamsApp.DTOs.Auth;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
 
-namespace SeamsApp.Services.Commands
+namespace SeamsApp.Services
 {
     public class AuthService : IAuthService
     {

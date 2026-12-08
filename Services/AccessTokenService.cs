@@ -6,7 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Utilities;
 
-namespace SeamsApp.Services.Commands
+namespace SeamsApp.Services
 {
     /// <summary>Issues short-lived HS256 bearer access tokens for signed-in accounts.</summary>
     public class AccessTokenService : IAccessTokenService

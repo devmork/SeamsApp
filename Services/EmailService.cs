@@ -2,7 +2,7 @@
 using Resend;
 using SeamsApp.Interfaces.Services.Commands;
 
-namespace SeamsApp.Services.Commands
+namespace SeamsApp.Services
 {
     public class EmailService : IEmailService
     {

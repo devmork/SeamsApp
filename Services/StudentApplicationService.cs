@@ -9,7 +9,7 @@ using SeamsApp.Models;
 using SeamsApp.Models.Base;
 using SeamsApp.Utilities;
 
-namespace SeamsApp.Services.Commands
+namespace SeamsApp.Services
 {
     public class StudentApplicationService : IStudentApplicationService
     {

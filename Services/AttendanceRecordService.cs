@@ -5,7 +5,7 @@ using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
 using SeamsApp.Utilities;
 
-namespace SeamsApp.Services.Commands
+namespace SeamsApp.Services
 {
     public class AttendanceRecordService : IAttendanceRecordService
     {
