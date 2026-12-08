@@ -20,11 +20,31 @@ namespace SeamsApp.Utilities
             out string role)
         {
             var roleList = roles.ToList();
-            role = roleList.Count == 1 ? roleList[0] : string.Empty;
-            return role is Roles.SuperAdmin
-                or Roles.DepartmentAdmin
-                or Roles.DepartmentOfficer
-                or Roles.Student;
+            if (roleList.Count != 1)
+            {
+                role = string.Empty;
+                return false;
+            }
+
+            return TryGetCanonicalRole(roleList[0], out role);
+        }
+
+        /// <summary>
+        /// Normalizes a requested role and accepts only one of the four
+        /// canonical application roles.
+        /// </summary>
+        public static bool TryGetCanonicalRole(string? candidate, out string role)
+        {
+            role = candidate?.Trim().ToLowerInvariant() switch
+            {
+                Roles.SuperAdmin => Roles.SuperAdmin,
+                Roles.DepartmentAdmin => Roles.DepartmentAdmin,
+                Roles.DepartmentOfficer => Roles.DepartmentOfficer,
+                Roles.Student => Roles.Student,
+                _ => string.Empty
+            };
+
+            return role.Length > 0;
         }
 
         /// <summary>
@@ -32,10 +52,14 @@ namespace SeamsApp.Utilities
         /// </summary>
         public static async Task ReplaceRoleAsync(UserManager<User> userManager, User user, string role)
         {
+            if (!TryGetCanonicalRole(role, out var canonicalRole))
+                throw new InvalidOperationException(
+                    $"Role '{role}' is not a canonical application role.");
+
             var currentRoles = await userManager.GetRolesAsync(user);
 
             var toRemove = currentRoles
-                .Where(r => !string.Equals(r, role, StringComparison.OrdinalIgnoreCase))
+                .Where(r => !string.Equals(r, canonicalRole, StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
             if (toRemove.Count > 0)
@@ -48,10 +72,10 @@ namespace SeamsApp.Utilities
                 }
             }
 
-            if (currentRoles.Any(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase)))
+            if (currentRoles.Any(r => string.Equals(r, canonicalRole, StringComparison.OrdinalIgnoreCase)))
                 return;
 
-            var addResult = await userManager.AddToRoleAsync(user, role);
+            var addResult = await userManager.AddToRoleAsync(user, canonicalRole);
             if (!addResult.Succeeded)
             {
                 throw new InvalidOperationException(
