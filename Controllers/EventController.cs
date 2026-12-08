@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.OutputCaching;
 using SeamsApp.DTOs.Event;
 using SeamsApp.DTOs.Student;
 using SeamsApp.Interfaces.Services.Commands;
@@ -20,7 +19,6 @@ namespace SeamsApp.Controllers
         }
 
         [HttpGet]
-        [OutputCache(PolicyName = "PerUser")]
         [Authorize(Roles = "department_admin,department_officer")]
         [ProducesResponseType(typeof(EventRequest), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -48,7 +46,6 @@ namespace SeamsApp.Controllers
 
         [HttpGet("{eventId}")]
         [Authorize(Roles = Roles.DepartmentAdmin)]
-        [OutputCache]
         [ProducesResponseType(typeof(EventResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]

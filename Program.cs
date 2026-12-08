@@ -37,17 +37,6 @@ builder.Services.Scan(scan => scan
         .WithScopedLifetime()
  );
 
-builder.Services.AddOutputCache(options =>
-{
-    options.DefaultExpirationTimeSpan = TimeSpan.FromSeconds(15);
-
-    // Caller-scoped endpoints (department filters) must never share a cached
-    // response between users: the auth cookie is part of the cache key.
-    options.AddPolicy("PerUser", policy => policy
-        .Expire(TimeSpan.FromSeconds(15))
-        .SetVaryByHeader("Cookie"));
-});
-
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendPolicy", policy =>
@@ -196,7 +185,6 @@ app.UseHttpsRedirection();
 app.UseCors("FrontendPolicy");
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseOutputCache();
 app.MapControllers();
 app.Run();
 

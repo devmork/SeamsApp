@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.OutputCaching;
 using SeamsApp.DTOs.Student;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Utilities;
@@ -23,7 +22,6 @@ namespace SeamsApp.Controllers
 
         [HttpGet]
         [Authorize(Roles = Roles.SuperAdmin)]
-        [OutputCache(PolicyName = "PerUser")]
         public async Task<ActionResult<IEnumerable<StudentResponse>>> GetAllActiveStudents()
         {
             var students = await _studentService.GetAllActiveStudentAsync();
