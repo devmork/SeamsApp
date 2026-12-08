@@ -53,6 +53,28 @@ public class ProgramYearLevelReferenceTests
         return (student, studentId);
     }
 
+    private static async Task<(string Email, int ApplicationId)> SignupAndVerifyAsync(
+        SeamsWebApplicationFactory app, int yearLevelId, int programId)
+    {
+        var email = NewEmail();
+        var signup = await SignupAsync(app, email, yearLevelId, programId);
+        signup.EnsureSuccessStatusCode();
+        var applicationId = (await signup.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("applicationId").GetInt32();
+
+        var otp = app.Email.Sent.Last(e => e.Kind == SentEmailKind.Otp && e.To == email).Payload;
+        (await app.CreateSession().PostAsJsonAsync("/api/auth/verify-email", new { email, code = otp }))
+            .EnsureSuccessStatusCode();
+        return (email, applicationId);
+    }
+
+    private static async Task<int> CountStudentsAsync(ApiSession superAdmin)
+    {
+        var list = await superAdmin.GetAsync("/api/student");
+        list.EnsureSuccessStatusCode();
+        return (await list.Content.ReadFromJsonAsync<JsonElement>()).GetArrayLength();
+    }
+
     private static async Task<JsonElement> FindStudentAsync(ApiSession superAdmin, int studentId)
     {
         var list = await superAdmin.GetAsync("/api/student");
@@ -195,6 +217,55 @@ public class ProgramYearLevelReferenceTests
         var me = await profile.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(yearLevelId, me.GetProperty("yearLevelId").GetInt32());
         Assert.Equal("Second Year", me.GetProperty("yearLevel").GetString());
+    }
+
+    [Fact]
+    public async Task Approval_is_blocked_when_the_applicant_program_or_year_level_is_deactivated()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var yearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin);
+        var programId = await AcademicReferences.CreateProgramAsync(superAdmin);
+        var studentsBefore = await CountStudentsAsync(superAdmin);
+
+        var (programEmail, programApplicationId) = await SignupAndVerifyAsync(app, yearLevelId, programId);
+        await AcademicReferences.SetProgramActiveAsync(superAdmin, programId, false);
+        var programApprove = await superAdmin.Client.PatchAsync(
+            $"/api/student-application/approve-application/{programApplicationId}", null);
+        Assert.Equal(HttpStatusCode.BadRequest, programApprove.StatusCode);
+        Assert.False(string.IsNullOrWhiteSpace(
+            (await programApprove.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString()));
+
+        var (yearEmail, yearApplicationId) = await SignupAndVerifyAsync(app, yearLevelId, await AcademicReferences.CreateProgramAsync(superAdmin));
+        await AcademicReferences.SetYearLevelActiveAsync(superAdmin, yearLevelId, false);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await superAdmin.Client.PatchAsync(
+                $"/api/student-application/approve-application/{yearApplicationId}", null)).StatusCode);
+
+        var pending = (await (await superAdmin.GetAsync("/api/student-application/pending-applications"))
+            .Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().Select(a => a.GetProperty("email").GetString()).ToList();
+        Assert.Contains(programEmail, pending);
+        Assert.Contains(yearEmail, pending);
+        Assert.Equal(studentsBefore, await CountStudentsAsync(superAdmin));
+        Assert.DoesNotContain(app.Email.Sent, e => e.Kind == SentEmailKind.ApplicationApproved && (e.To == programEmail || e.To == yearEmail));
+    }
+
+    [Fact]
+    public async Task Approval_succeeds_when_the_applicant_program_and_year_level_are_active()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var yearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin);
+        var programId = await AcademicReferences.CreateProgramAsync(superAdmin);
+        var studentsBefore = await CountStudentsAsync(superAdmin);
+
+        var (email, applicationId) = await SignupAndVerifyAsync(app, yearLevelId, programId);
+        var approve = await superAdmin.Client.PatchAsync(
+            $"/api/student-application/approve-application/{applicationId}", null);
+        approve.EnsureSuccessStatusCode();
+
+        Assert.Equal(studentsBefore + 1, await CountStudentsAsync(superAdmin));
+        Assert.Contains(app.Email.Sent, e => e.Kind == SentEmailKind.ApplicationApproved && e.To == email);
     }
 
     [Fact]
