@@ -60,7 +60,7 @@ public class ReleaseJourneyTests
             title = eventTitle,
             startDate = now.AddDays(-1),
             endDate = now.AddDays(1),
-            targetYearLevels = Array.Empty<string>()
+            targetYearLevels = Array.Empty<int>()
         })).EnsureSuccessStatusCode();
         var eventId = (await (await departmentAdmin.GetAsync("/api/event"))
             .Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray()
@@ -104,14 +104,16 @@ public class ReleaseJourneyTests
         //    and is approved by the Super Admin.
         var studentEmail = $"journey-student-{Guid.NewGuid():N}@totally-unregistered.example";
         var digits = string.Concat(Guid.NewGuid().ToString("N").Where(char.IsDigit));
+        var yearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin);
+        var programId = await AcademicReferences.CreateProgramAsync(superAdmin);
         (await app.CreateSession().PostAsJsonAsync("/api/student-application/signup", new
         {
             firstName = "Journey",
             lastName = "Student",
             email = studentEmail,
             schoolStudentId = $"{digits[..4]}-{digits.Substring(4, 4)}",
-            yearLevel = "1",
-            course = "BSIT"
+            yearLevelId,
+            programId
         })).EnsureSuccessStatusCode();
 
         var otp = app.Email.Sent

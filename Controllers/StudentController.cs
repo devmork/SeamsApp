@@ -59,7 +59,15 @@ namespace SeamsApp.Controllers
             if (studentRequest == null)
                 return BadRequest("Student data is required.");
 
-            var result = await _studentService.UpdateStudentByIdAsync(studentId, studentRequest);
+            int result;
+            try
+            {
+                result = await _studentService.UpdateStudentByIdAsync(studentId, studentRequest);
+            }
+            catch (UnavailableReferenceException ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
 
             if (result == 0)
                 return NotFound(new { Message = $"Student with ID {studentId} not found." });

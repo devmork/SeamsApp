@@ -53,7 +53,7 @@ public class ScopingTests
             title,
             startDate = now.AddDays(-1),
             endDate = now.AddDays(1),
-            targetYearLevels = Array.Empty<string>()
+            targetYearLevels = Array.Empty<int>()
         });
         eventResponse.EnsureSuccessStatusCode();
 
@@ -90,14 +90,16 @@ public class ScopingTests
         SeamsWebApplicationFactory app, ApiSession superAdmin)
     {
         var email = $"stu-{Guid.NewGuid():N}@any-domain.example";
+        var yearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin);
+        var programId = await AcademicReferences.CreateProgramAsync(superAdmin);
         var signup = await app.CreateSession().PostAsJsonAsync("/api/student-application/signup", new
         {
             firstName = "Test",
             lastName = "Student",
             email,
             schoolStudentId = $"{Random.Shared.Next(1000, 9999)}-{Random.Shared.Next(1000, 9999)}",
-            yearLevel = "1",
-            course = "BSIT"
+            yearLevelId,
+            programId
         });
         signup.EnsureSuccessStatusCode();
 
@@ -302,7 +304,7 @@ public class ScopingTests
             title = "Live Event",
             startDate = now.AddDays(-1),
             endDate = now.AddDays(1),
-            targetYearLevels = Array.Empty<string>()
+            targetYearLevels = Array.Empty<int>()
         })).EnsureSuccessStatusCode();
         var eventId = (await (await world.DepartmentAdmin.GetAsync("/api/event")).Content
                 .ReadFromJsonAsync<JsonElement>())

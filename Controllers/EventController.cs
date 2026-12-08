@@ -68,12 +68,19 @@ namespace SeamsApp.Controllers
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<EventRequest>> CreateEvent([FromBody]EventRequest eventRequest)
         {
-            var newEvent = await _eventService.CreateEventAsync(eventRequest);
-            if (newEvent == null)
+            try
             {
-                return BadRequest();
+                var newEvent = await _eventService.CreateEventAsync(eventRequest);
+                if (newEvent == null)
+                {
+                    return BadRequest();
+                }
+                return Ok(newEvent);
             }
-            return Ok(newEvent);
+            catch (UnavailableReferenceException ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
         }
 
         [HttpPut("{eventId:int}")]
@@ -83,7 +90,15 @@ namespace SeamsApp.Controllers
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<int>> UpdateEvent(int eventId, [FromBody] EventRequest eventRequest)
         {
-            var eventToUpdate = await _eventService.UpdateEventAsync(eventId, eventRequest);
+            int eventToUpdate;
+            try
+            {
+                eventToUpdate = await _eventService.UpdateEventAsync(eventId, eventRequest);
+            }
+            catch (UnavailableReferenceException ex)
+            {
+                return BadRequest(new { Error = ex.Message });
+            }
             if (eventId! == 0)
             {
                 return NoContent();

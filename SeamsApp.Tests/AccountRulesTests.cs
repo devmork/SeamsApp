@@ -90,14 +90,16 @@ public class AccountRulesTests
     {
         var email = $"stu-{Guid.NewGuid():N}@any-domain.example";
         var digits = string.Concat(Guid.NewGuid().ToString("N").Where(char.IsDigit));
+        var yearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin);
+        var programId = await AcademicReferences.CreateProgramAsync(superAdmin);
         var signup = await app.CreateSession().PostAsJsonAsync("/api/student-application/signup", new
         {
             firstName = "Test",
             lastName = "Student",
             email,
             schoolStudentId = $"{digits[..4]}-{digits.Substring(4, 4)}",
-            yearLevel = "1",
-            course = "BSIT"
+            yearLevelId,
+            programId
         });
         signup.EnsureSuccessStatusCode();
 

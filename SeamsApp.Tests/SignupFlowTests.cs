@@ -17,6 +17,9 @@ public class SignupFlowTests
     private static async Task<int> SignupAsync(
         SeamsWebApplicationFactory app, string email, string schoolStudentId)
     {
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var yearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin);
+        var programId = await AcademicReferences.CreateProgramAsync(superAdmin);
         var signup = await app.CreateSession().PostAsJsonAsync(
             "/api/student-application/signup", new
             {
@@ -24,8 +27,8 @@ public class SignupFlowTests
                 lastName = "Applicant",
                 email,
                 schoolStudentId,
-                yearLevel = "1",
-                course = "BSIT"
+                yearLevelId,
+                programId
             });
         signup.EnsureSuccessStatusCode();
         var body = await signup.Content.ReadFromJsonAsync<JsonElement>();
@@ -111,6 +114,9 @@ public class SignupFlowTests
     public async Task Signup_with_an_existing_accounts_email_is_refused()
     {
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var yearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin);
+        var programId = await AcademicReferences.CreateProgramAsync(superAdmin);
 
         var signup = await app.CreateSession().PostAsJsonAsync(
             "/api/student-application/signup", new
@@ -119,8 +125,8 @@ public class SignupFlowTests
                 lastName = "Applicant",
                 email = SeamsWebApplicationFactory.SuperAdminEmail,
                 schoolStudentId = "2024-1003",
-                yearLevel = "1",
-                course = "BSIT"
+                yearLevelId,
+                programId
             });
 
         Assert.Equal(HttpStatusCode.Conflict, signup.StatusCode);

@@ -193,14 +193,16 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         // super admin approves the pending application.
         var approvingSuperAdmin = await LoginAsSuperAdminAsync();
         var digits = string.Concat(Guid.NewGuid().ToString("N").Where(char.IsDigit));
+        var yearLevelId = await AcademicReferences.CreateYearLevelAsync(approvingSuperAdmin);
+        var programId = await AcademicReferences.CreateProgramAsync(approvingSuperAdmin);
         var signup = await CreateSession().PostAsJsonAsync("/api/student-application/signup", new
         {
             firstName = "Test",
             lastName = "Student",
             email,
             schoolStudentId = $"{digits[..4]}-{digits.Substring(4, 4)}",
-            yearLevel = "1",
-            course = "BSIT"
+            yearLevelId,
+            programId
         });
         signup.EnsureSuccessStatusCode();
 

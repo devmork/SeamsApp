@@ -80,6 +80,9 @@ namespace SeamsApp.Services
                     "An account with this email already exists.");
             }
 
+            await AcademicReferenceUtility.EnsureYearLevelsAvailableAsync(_dbContext, new[] { request.YearLevelId });
+            await AcademicReferenceUtility.EnsureProgramAvailableAsync(_dbContext, request.ProgramId);
+
             var staleUnverified = await _dbContext.StudentApplications
                 .FirstOrDefaultAsync(a =>
                     a.Status == 0 &&
@@ -112,6 +115,8 @@ namespace SeamsApp.Services
             studentApplication.EmailVerified = false;
 
             await _dbContext.SaveChangesAsync();
+            await _dbContext.Entry(studentApplication).Reference(a => a.YearLevel).LoadAsync();
+            await _dbContext.Entry(studentApplication).Reference(a => a.AcademicProgram).LoadAsync();
             await _emailService.SendOtpEmailAsync(studentApplication.Email, otp);
             return _mapper.Map<StudentApplicationResponse>(studentApplication);
         }
@@ -139,6 +144,9 @@ namespace SeamsApp.Services
 
             if (emailInUse)
                 throw new InvalidOperationException("A user with this email already exists.");
+
+            await AcademicReferenceUtility.EnsureYearLevelsAvailableAsync(_dbContext, new[] { existingStudentApplication.YearLevelId });
+            await AcademicReferenceUtility.EnsureProgramAvailableAsync(_dbContext, existingStudentApplication.ProgramId);
 
             var tempPassword = EmailUtility.GenerateTempPassword();
 
@@ -178,8 +186,8 @@ namespace SeamsApp.Services
                     LastName = existingStudentApplication.LastName,
                     Suffix = existingStudentApplication.Suffix,
                     SchoolStudentId = existingStudentApplication.SchoolStudentId,
-                    YearLevel = existingStudentApplication.YearLevel,
-                    Course = existingStudentApplication.Course,
+                    YearLevelId = existingStudentApplication.YearLevelId,
+                    ProgramId = existingStudentApplication.ProgramId,
                     PhotoUrl = existingStudentApplication.PhotoUrl,
                     Status = 1, // ACTIVE
                     CreatedAt = DateTime.UtcNow,
@@ -310,13 +318,20 @@ namespace SeamsApp.Services
 
         public async Task<IEnumerable<StudentApplicationResponse>> GetAllStudentApplicationsAsync()
         {
-            var applications = await _dbContext.StudentApplications.ToListAsync();
+            var applications = await ApplicationsWithReferences().ToListAsync();
             return _mapper.Map<IEnumerable<StudentApplicationResponse>>(applications);
+        }
+
+        private IQueryable<StudentApplication> ApplicationsWithReferences()
+        {
+            return _dbContext.StudentApplications
+                .Include(a => a.YearLevel)
+                .Include(a => a.AcademicProgram);
         }
 
         private async Task<List<StudentApplication>> ApplicationsByStatusAsync(int status)
         {
-            return await _dbContext.StudentApplications
+            return await ApplicationsWithReferences()
                 .Where(app => app.Status == status)
                 .ToListAsync();
         }

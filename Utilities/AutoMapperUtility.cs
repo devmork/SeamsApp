@@ -17,7 +17,8 @@ namespace SeamsApp.Utilities
             CreateMap<Student, StudentRequest>().ReverseMap();
             CreateMap<Student, StudentResponse>()
                     .ForMember(dest => dest.Email, opt => opt.MapFrom(src => src.User != null ? src.User.Email : null))
-                    .ReverseMap();
+                    .ForMember(dest => dest.YearLevel, opt => opt.MapFrom(src => src.YearLevel != null ? src.YearLevel.Name : null))
+                    .ForMember(dest => dest.Course, opt => opt.MapFrom(src => src.AcademicProgram != null ? src.AcademicProgram.Name : null));
 
             // AUTH
             CreateMap<User, UserRequest>().ReverseMap();
@@ -28,32 +29,23 @@ namespace SeamsApp.Utilities
 
             // STUDENT APPLICATION
             CreateMap<StudentApplication, StudentApplicationRequest>().ReverseMap();
-            CreateMap<StudentApplication, StudentApplicationResponse>().ReverseMap();
+            CreateMap<StudentApplication, StudentApplicationResponse>()
+                .ForMember(dest => dest.YearLevel, opt => opt.MapFrom(src => src.YearLevel != null ? src.YearLevel.Name : null))
+                .ForMember(dest => dest.Course, opt => opt.MapFrom(src => src.AcademicProgram != null ? src.AcademicProgram.Name : null));
 
             // EVENT
             CreateMap<Event, EventRequest>()
                 .ForMember(dest => dest.TargetYearLevels, opt => opt.MapFrom(src =>
-                    string.IsNullOrWhiteSpace(src.TargetYearLevels)
-                        ? new List<string>()
-                        : src.TargetYearLevels
-                            .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                            .Select(s => s.Trim())
-                            .ToList()));
+                    src.YearLevelTargets.Select(t => t.YearLevelId).ToList()));
 
             CreateMap<EventRequest, Event>()
-                .ForMember(dest => dest.TargetYearLevels, opt => opt.MapFrom(src =>
-                    src.TargetYearLevels != null && src.TargetYearLevels.Any()
-                        ? string.Join(',', src.TargetYearLevels)
-                        : null));
+                .ForMember(dest => dest.YearLevelTargets, opt => opt.Ignore());
 
             CreateMap<Event, EventResponse>()
                 .ForMember(dest => dest.TargetYearLevels, opt => opt.MapFrom(src =>
-                    string.IsNullOrWhiteSpace(src.TargetYearLevels)
-                        ? new List<string>()
-                        : src.TargetYearLevels
-                            .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                            .Select(s => s.Trim())
-                            .ToList()));
+                    src.YearLevelTargets.Select(t => t.YearLevelId).ToList()))
+                .ForMember(dest => dest.TargetYearLevelNames, opt => opt.MapFrom(src =>
+                    src.YearLevelTargets.Select(t => t.YearLevel.Name).ToList()));
         }
     }
 }

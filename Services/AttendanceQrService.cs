@@ -77,6 +77,7 @@ namespace SeamsApp.Services
 
             var attendance = await _dbContext.Attendances
                 .Include(a => a.Event)
+                    .ThenInclude(e => e!.YearLevelTargets)
                 .FirstOrDefaultAsync(a => a.AttendanceId == attendanceId && a.Status == 1);
 
             if (attendance == null)
@@ -106,7 +107,7 @@ namespace SeamsApp.Services
             if (student == null || string.IsNullOrWhiteSpace(student.SchoolStudentId))
                 throw new InvalidOperationException("Student profile not found.");
 
-            if (!EventUtility.AppliesToYearLevel(attendance.Event, student.YearLevel?.Trim()))
+            if (!EventUtility.AppliesToYearLevel(attendance.Event, student.YearLevelId))
                 throw new InvalidOperationException("This session is not open to your year level.");
 
             var record = await _attendanceRecordService.CreateAttendanceRecordAsync(new AttendanceRecordRequest

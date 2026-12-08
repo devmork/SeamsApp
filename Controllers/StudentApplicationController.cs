@@ -24,6 +24,7 @@ namespace SeamsApp.Controllers
         [HttpPost("signup")]
         [AllowAnonymous]
         [ProducesResponseType(typeof(StudentApplicationResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<StudentApplicationResponse>> CreateStudentApplication([FromBody] StudentApplicationRequest rqs)
         {
@@ -41,6 +42,10 @@ namespace SeamsApp.Controllers
                     nameof(GetAllPendingStudentApplications),
                     new { id = application.ApplicationId },
                     application);
+            }
+            catch (UnavailableReferenceException ex)
+            {
+                return BadRequest(new { Error = ex.Message });
             }
             catch (InvalidOperationException ex)
             {
@@ -62,6 +67,10 @@ namespace SeamsApp.Controllers
                 if (result == 0)
                     return NotFound();
                 return Ok(result);
+            }
+            catch (UnavailableReferenceException ex)
+            {
+                return BadRequest(new { Error = ex.Message });
             }
             catch (InvalidOperationException ex)
             {

@@ -19,11 +19,9 @@ namespace SeamsApp.DTOs.Student
         [MaxLength(50)]
         public string? SchoolStudentId { get; set; }
 
-        [MaxLength(50)]
-        public string? YearLevel { get; set; }
+        public int? YearLevelId { get; set; }
 
-        [MaxLength(100)]
-        public string? Course { get; set; }
+        public int? ProgramId { get; set; }
 
         [MaxLength(500)]
         public string? PhotoUrl { get; set; }

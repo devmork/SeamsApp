@@ -21,6 +21,7 @@ namespace SeamsApp.Data
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<AcademicProgram> AcademicPrograms { get; set; }
         public DbSet<YearLevel> YearLevels { get; set; }
+        public DbSet<EventYearLevel> EventYearLevels { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -33,6 +34,44 @@ namespace SeamsApp.Data
             builder.Entity<YearLevel>()
                 .HasIndex(y => y.Name)
                 .IsUnique();
+
+            // Programs and year levels are never hard-deleted; Restrict keeps every reference intact.
+            builder.Entity<Student>()
+                .HasOne(s => s.YearLevel)
+                .WithMany()
+                .HasForeignKey(s => s.YearLevelId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<Student>()
+                .HasOne(s => s.AcademicProgram)
+                .WithMany()
+                .HasForeignKey(s => s.ProgramId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<StudentApplication>()
+                .HasOne(a => a.YearLevel)
+                .WithMany()
+                .HasForeignKey(a => a.YearLevelId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<StudentApplication>()
+                .HasOne(a => a.AcademicProgram)
+                .WithMany()
+                .HasForeignKey(a => a.ProgramId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<EventYearLevel>(entity =>
+            {
+                entity.HasKey(t => new { t.EventId, t.YearLevelId });
+                entity.HasOne(t => t.Event)
+                    .WithMany(e => e.YearLevelTargets)
+                    .HasForeignKey(t => t.EventId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(t => t.YearLevel)
+                    .WithMany()
+                    .HasForeignKey(t => t.YearLevelId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
 
             builder.Entity<Student>()
                 .HasOne(s => s.User)

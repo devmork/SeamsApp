@@ -13,8 +13,10 @@ namespace SeamsApp.Models
         public string Email { get; set; } = string.Empty;
         [MaxLength(50)]
         public string SchoolStudentId { get; set; } = string.Empty;
-        public string YearLevel { get; set; } = string.Empty;
-        public string Course { get; set; } = string.Empty;
+        public int YearLevelId { get; set; }
+        public virtual YearLevel YearLevel { get; set; } = null!;
+        public int ProgramId { get; set; }
+        public virtual AcademicProgram AcademicProgram { get; set; } = null!;
         public string? PhotoUrl { get; set; }
 
         [Range(0, 3)]

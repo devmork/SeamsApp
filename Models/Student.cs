@@ -23,8 +23,10 @@ namespace SeamsApp.Models.Base
         // SCHOOL INFORMATION
         [MaxLength(50)]
         public string SchoolStudentId { get; set; } = string.Empty;
-        public string? YearLevel { get; set; }
-        public string? Course { get; set; }
+        public int? YearLevelId { get; set; }
+        public virtual YearLevel? YearLevel { get; set; }
+        public int? ProgramId { get; set; }
+        public virtual AcademicProgram? AcademicProgram { get; set; }
 
         // PHOTO URL
         public string? PhotoUrl { get; set; }

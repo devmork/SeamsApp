@@ -29,12 +29,10 @@ namespace SeamsApp.DTOs.StudentApplication
         [SchoolStudentIdValidation]
         public string SchoolStudentId { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Year level is required.")]
-        [StringLength(20, ErrorMessage = "Year level cannot exceed 20 characters.")]
-        public string YearLevel { get; set; } = string.Empty;
+        [Range(1, int.MaxValue, ErrorMessage = "Year level is required.")]
+        public int YearLevelId { get; set; }
 
-        [Required(ErrorMessage = "Course is required.")]
-        [StringLength(100, ErrorMessage = "Course cannot exceed 100 characters.")]
-        public string Course { get; set; } = string.Empty;
+        [Range(1, int.MaxValue, ErrorMessage = "Program is required.")]
+        public int ProgramId { get; set; }
     }
 }

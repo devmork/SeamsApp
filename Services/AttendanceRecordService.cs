@@ -147,21 +147,21 @@ namespace SeamsApp.Services
             // Session windows are naive local wall-clock times (the SPA sends
             // "date T time" with no offset), so they must be compared with local time.
             var now = DateTime.Now;
-            var studentYearLevel = student.YearLevel?.Trim();
 
             // A student belongs to no department: they see sessions from every
             // department, grouped by the one that staged each.
 
-            // Fetch active sessions + events, then filter scope in memory
-            // (string.Split on a column is not reliably translated by EF Core).
+            // Fetch active sessions + events, then filter year-level targeting in memory.
             var sessions = await _dbContext.Attendances
                 .Include(a => a.Event)
                     .ThenInclude(e => e!.Department)
+                .Include(a => a.Event)
+                    .ThenInclude(e => e!.YearLevelTargets)
                 .Where(a => a.Event.Status == 1)
                 .ToListAsync();
 
             var visibleSessions = sessions
-                .Where(a => EventUtility.AppliesToYearLevel(a.Event, studentYearLevel))
+                .Where(a => EventUtility.AppliesToYearLevel(a.Event, student.YearLevelId))
                 .ToList();
 
             var myRecords = await _dbContext.AttendanceRecords
@@ -243,8 +243,8 @@ namespace SeamsApp.Services
                        FullName = student != null
                            ? $"{student.FirstName} {student.LastName}".Trim()
                            : string.Empty,
-                       YearLevel = student != null ? student.YearLevel : null,
-                       Course = student != null ? student.Course : null,
+                       YearLevel = student != null && student.YearLevel != null ? student.YearLevel.Name : null,
+                       Course = student != null && student.AcademicProgram != null ? student.AcademicProgram.Name : null,
                        Status = r.Status,
                        Timestamp = r.Timestamp
                    };

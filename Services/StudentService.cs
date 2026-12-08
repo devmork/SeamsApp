@@ -53,8 +53,10 @@ namespace SeamsApp.Services
                         Suffix = s.Suffix,
                         Email = s.User.Email,
                         SchoolStudentId = s.SchoolStudentId,
-                        YearLevel = s.YearLevel!.ToString(),
-                        Course = s.Course,
+                        YearLevelId = s.YearLevelId,
+                        YearLevel = s.YearLevel != null ? s.YearLevel.Name : null,
+                        ProgramId = s.ProgramId,
+                        Course = s.AcademicProgram != null ? s.AcademicProgram.Name : null,
                         PhotoUrl = s.PhotoUrl
                     })
                     .OrderBy(s => s.LastName)
@@ -67,6 +69,8 @@ namespace SeamsApp.Services
         {
             var student = await _dbContext.Students
                 .Include(s => s.User)
+                .Include(s => s.YearLevel)
+                .Include(s => s.AcademicProgram)
                 .FirstOrDefaultAsync(s => s.UserId == userId);
 
             if (student == null)
@@ -81,6 +85,8 @@ namespace SeamsApp.Services
         {
             var student = await _dbContext.Students
                             .Include(s => s.User)
+                            .Include(s => s.YearLevel)
+                            .Include(s => s.AcademicProgram)
                             .FirstOrDefaultAsync(s => s.StudentId == studentId);
 
             if (student == null)
@@ -108,12 +114,17 @@ namespace SeamsApp.Services
                 return -1; // conflict: school student id already taken
             }
 
+            if (studentRequest.YearLevelId is not null && studentRequest.YearLevelId != student.YearLevelId)
+                await AcademicReferenceUtility.EnsureYearLevelsAvailableAsync(_dbContext, new[] { studentRequest.YearLevelId.Value });
+            if (studentRequest.ProgramId is not null && studentRequest.ProgramId != student.ProgramId)
+                await AcademicReferenceUtility.EnsureProgramAvailableAsync(_dbContext, studentRequest.ProgramId.Value);
+
             if (studentRequest.FirstName is not null) student.FirstName = studentRequest.FirstName;
             if (studentRequest.MiddleName is not null) student.MiddleName = studentRequest.MiddleName;
             if (studentRequest.LastName is not null) student.LastName = studentRequest.LastName;
             if (studentRequest.Suffix is not null) student.Suffix = studentRequest.Suffix;
-            if (studentRequest.YearLevel is not null) student.YearLevel = studentRequest.YearLevel;
-            if (studentRequest.Course is not null) student.Course = studentRequest.Course;
+            if (studentRequest.YearLevelId is not null) student.YearLevelId = studentRequest.YearLevelId;
+            if (studentRequest.ProgramId is not null) student.ProgramId = studentRequest.ProgramId;
             if (studentRequest.PhotoUrl is not null) student.PhotoUrl = studentRequest.PhotoUrl;
             if (studentRequest.SchoolStudentId is not null) student.SchoolStudentId = studentRequest.SchoolStudentId;
             if (studentRequest.Status.HasValue) student.Status = studentRequest.Status.Value;

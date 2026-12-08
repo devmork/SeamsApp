@@ -10,7 +10,6 @@ namespace SeamsApp.Models
         public string? Title { get; set; }
         public DateTime StartDate { get; set; }
         public DateTime EndDate { get; set; }
-        public string? TargetYearLevels { get; set; }
         public int Status { get; set; }
         public int CreatedBy { get; set; }
 
@@ -21,6 +20,7 @@ namespace SeamsApp.Models
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
         public virtual ICollection<Attendance> Attendances { get; set; } = new List<Attendance>();
+        public virtual ICollection<EventYearLevel> YearLevelTargets { get; set; } = new List<EventYearLevel>();
     }
 }
 

@@ -184,7 +184,7 @@ public class RoleRuleTests
         (await adminA.Client.PostAsJsonAsync("/api/event", new
         {
             title = "A Event", startDate = now.AddDays(-1), endDate = now.AddDays(1),
-            targetYearLevels = Array.Empty<string>()
+            targetYearLevels = Array.Empty<int>()
         })).EnsureSuccessStatusCode();
         var eventId = (await (await adminA.GetAsync("/api/event")).Content.ReadFromJsonAsync<JsonElement>())
             .EnumerateArray().Single(e => e.GetProperty("title").GetString() == "A Event")

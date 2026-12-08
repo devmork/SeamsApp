@@ -269,9 +269,6 @@ namespace SeamsApp.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("StudentId"));
 
-                    b.Property<string>("Course")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -286,6 +283,9 @@ namespace SeamsApp.Migrations
 
                     b.Property<string>("PhotoUrl")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("ProgramId")
+                        .HasColumnType("int");
 
                     b.Property<string>("SchoolStudentId")
                         .IsRequired()
@@ -304,13 +304,17 @@ namespace SeamsApp.Migrations
                     b.Property<int>("UserId")
                         .HasColumnType("int");
 
-                    b.Property<string>("YearLevel")
-                        .HasColumnType("nvarchar(max)");
+                    b.Property<int?>("YearLevelId")
+                        .HasColumnType("int");
 
                     b.HasKey("StudentId");
 
+                    b.HasIndex("ProgramId");
+
                     b.HasIndex("UserId")
                         .IsUnique();
+
+                    b.HasIndex("YearLevelId");
 
                     b.ToTable("Students");
                 });
@@ -370,9 +374,6 @@ namespace SeamsApp.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
-                    b.Property<string>("TargetYearLevels")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<string>("Title")
                         .HasColumnType("nvarchar(max)");
 
@@ -384,6 +385,21 @@ namespace SeamsApp.Migrations
                     b.HasIndex("DepartmentId");
 
                     b.ToTable("Events");
+                });
+
+            modelBuilder.Entity("SeamsApp.Models.EventYearLevel", b =>
+                {
+                    b.Property<int>("EventId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("YearLevelId")
+                        .HasColumnType("int");
+
+                    b.HasKey("EventId", "YearLevelId");
+
+                    b.HasIndex("YearLevelId");
+
+                    b.ToTable("EventYearLevels");
                 });
 
             modelBuilder.Entity("SeamsApp.Models.RefreshToken", b =>
@@ -436,10 +452,6 @@ namespace SeamsApp.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ApplicationId"));
 
-                    b.Property<string>("Course")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -473,6 +485,9 @@ namespace SeamsApp.Migrations
                     b.Property<string>("PhotoUrl")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("ProgramId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("ReviewedAt")
                         .HasColumnType("datetime2");
 
@@ -493,11 +508,14 @@ namespace SeamsApp.Migrations
                     b.Property<string>("Suffix")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("YearLevel")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                    b.Property<int>("YearLevelId")
+                        .HasColumnType("int");
 
                     b.HasKey("ApplicationId");
+
+                    b.HasIndex("ProgramId");
+
+                    b.HasIndex("YearLevelId");
 
                     b.ToTable("StudentApplications");
                 });
@@ -692,13 +710,27 @@ namespace SeamsApp.Migrations
 
             modelBuilder.Entity("SeamsApp.Models.Base.Student", b =>
                 {
+                    b.HasOne("SeamsApp.Models.AcademicProgram", "AcademicProgram")
+                        .WithMany()
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SeamsApp.Models.User", "User")
                         .WithOne("Student")
                         .HasForeignKey("SeamsApp.Models.Base.Student", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("SeamsApp.Models.YearLevel", "YearLevel")
+                        .WithMany()
+                        .HasForeignKey("YearLevelId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AcademicProgram");
+
                     b.Navigation("User");
+
+                    b.Navigation("YearLevel");
                 });
 
             modelBuilder.Entity("SeamsApp.Models.Event", b =>
@@ -711,6 +743,25 @@ namespace SeamsApp.Migrations
                     b.Navigation("Department");
                 });
 
+            modelBuilder.Entity("SeamsApp.Models.EventYearLevel", b =>
+                {
+                    b.HasOne("SeamsApp.Models.Event", "Event")
+                        .WithMany("YearLevelTargets")
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeamsApp.Models.YearLevel", "YearLevel")
+                        .WithMany()
+                        .HasForeignKey("YearLevelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Event");
+
+                    b.Navigation("YearLevel");
+                });
+
             modelBuilder.Entity("SeamsApp.Models.RefreshToken", b =>
                 {
                     b.HasOne("SeamsApp.Models.User", null)
@@ -718,6 +769,25 @@ namespace SeamsApp.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SeamsApp.Models.StudentApplication", b =>
+                {
+                    b.HasOne("SeamsApp.Models.AcademicProgram", "AcademicProgram")
+                        .WithMany()
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SeamsApp.Models.YearLevel", "YearLevel")
+                        .WithMany()
+                        .HasForeignKey("YearLevelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AcademicProgram");
+
+                    b.Navigation("YearLevel");
                 });
 
             modelBuilder.Entity("SeamsApp.Models.User", b =>
@@ -738,6 +808,8 @@ namespace SeamsApp.Migrations
             modelBuilder.Entity("SeamsApp.Models.Event", b =>
                 {
                     b.Navigation("Attendances");
+
+                    b.Navigation("YearLevelTargets");
                 });
 
             modelBuilder.Entity("SeamsApp.Models.User", b =>
