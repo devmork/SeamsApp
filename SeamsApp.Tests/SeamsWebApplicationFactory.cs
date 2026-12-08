@@ -34,6 +34,11 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
         // Hermetic QR signing key: the suite must not depend on a local
         // (gitignored) appsettings.json providing AttendanceQr:SigningKey/Jwt:Key.
         builder.UseSetting("AttendanceQr:SigningKey", "test-attendance-qr-signing-key");
+        // Hermetic bearer access-token configuration: startup refuses a missing or
+        // short signing key, so the suite provides its own 32+ byte key.
+        builder.UseSetting("Jwt:Issuer", "seams-tests");
+        builder.UseSetting("Jwt:Audience", "seams-tests");
+        builder.UseSetting("Jwt:Key", "test-jwt-signing-key-at-least-32-bytes-long!");
 
         builder.ConfigureServices(services =>
         {
@@ -97,7 +102,11 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
     public ApiSession CreateSession() => new(CreateClient(new WebApplicationFactoryClientOptions
     {
         // https avoids the UseHttpsRedirection hop; TestServer does not perform real TLS.
-        BaseAddress = new Uri("https://localhost")
+        BaseAddress = new Uri("https://localhost"),
+        // The session manages its own credentials (bearer header, or an explicitly
+        // replayed cookie) so a request can never be authenticated by an ambient
+        // cookie jar. This keeps the bearer tests honest.
+        HandleCookies = false
     }));
 
     /// <summary>Logs in as the seeded super admin and returns the authenticated session.</summary>
