@@ -5,8 +5,11 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using SeamsApp.Models;
 using SeamsApp.Utilities;
 
 namespace SeamsApp.Tests;
@@ -188,6 +191,59 @@ public class BearerTokenTests
         // A Super-Admin-only door stays closed to the officer's role claim.
         var users = await officer.GetAsync("/api/user");
         Assert.Equal(HttpStatusCode.Forbidden, users.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("zero")]
+    [InlineData("multiple")]
+    [InlineData("unknown")]
+    public async Task Invalid_database_role_state_rejects_bearer_authentication(string state)
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var session = await app.LoginAsSuperAdminAsync();
+        var userId = await GetCurrentUserIdAsync(session);
+
+        await SetInvalidRoleStateAsync(app, userId, state);
+
+        var me = await session.GetAsync("/api/auth/me");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
+    }
+
+    private static async Task<int> GetCurrentUserIdAsync(ApiSession session)
+    {
+        var response = await session.GetAsync("/api/auth/me");
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("userId").GetInt32();
+    }
+
+    private static async Task SetInvalidRoleStateAsync(
+        SeamsWebApplicationFactory app,
+        int userId,
+        string state)
+    {
+        using var scope = app.Services.CreateScope();
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<int>>>();
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        Assert.NotNull(user);
+
+        var currentRoles = await userManager.GetRolesAsync(user);
+        Assert.True((await userManager.RemoveFromRolesAsync(user, currentRoles)).Succeeded);
+
+        if (state == "multiple")
+        {
+            Assert.True((await userManager.AddToRoleAsync(user, Roles.Student)).Succeeded);
+            Assert.True((await userManager.AddToRoleAsync(user, Roles.DepartmentOfficer)).Succeeded);
+        }
+        else if (state == "unknown")
+        {
+            const string unknownRole = "unknown_role";
+            if (!await roleManager.RoleExistsAsync(unknownRole))
+                Assert.True((await roleManager.CreateAsync(new IdentityRole<int>(unknownRole))).Succeeded);
+            Assert.True((await userManager.AddToRoleAsync(user, unknownRole)).Succeeded);
+        }
     }
 
     [Theory]
