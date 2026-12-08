@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using SeamsApp.Models;
 using SeamsApp.Utilities;
 
 namespace SeamsApp.Tests;
@@ -99,6 +102,43 @@ public class RoleRuleTests
         var target = await superAdmin.GetAsync($"/api/user/{targetId}");
         Assert.Equal(Roles.DepartmentOfficer,
             (await target.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("role").GetString());
+    }
+
+    [Fact]
+    public async Task Role_assignment_rejects_an_existing_noncanonical_role()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var (departmentAdmin, _) = await CreateDepartmentAdminAsync(
+            app, superAdmin, $"D-{Guid.NewGuid():N}");
+
+        var targetEmail = $"t-{Guid.NewGuid():N}@test.local";
+        var invite = await departmentAdmin.Client.PostAsJsonAsync(
+            "/api/officer/accounts", new { email = targetEmail });
+        invite.EnsureSuccessStatusCode();
+        var targetId = await invite.Content.ReadFromJsonAsync<int>();
+
+        const string unknownRole = "legacy_role";
+        using (var scope = app.Services.CreateScope())
+        {
+            var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<int>>>();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+            Assert.True((await roleManager.CreateAsync(new IdentityRole<int>(unknownRole))).Succeeded);
+
+            var target = await userManager.FindByIdAsync(targetId.ToString());
+            Assert.NotNull(target);
+            Assert.True((await userManager.RemoveFromRoleAsync(target!, Roles.DepartmentOfficer)).Succeeded);
+            Assert.True((await userManager.AddToRoleAsync(target!, unknownRole)).Succeeded);
+        }
+
+        var assign = await superAdmin.Client.PostAsJsonAsync(
+            $"/api/user/{targetId}/roles", new { role = unknownRole });
+        Assert.Equal(HttpStatusCode.Conflict, assign.StatusCode);
+
+        var response = await superAdmin.GetAsync($"/api/user/{targetId}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(body.GetProperty("role").ValueKind == JsonValueKind.Null);
     }
 
     [Fact]

@@ -58,7 +58,10 @@ namespace SeamsApp.Services
 
         public async Task<UserResponse?> AssignRoleAsync(int userId, string role)
         {
-            var normalizedRole = NormalizeRole(role);
+            if (!IdentityRoleUtility.TryGetCanonicalRole(role, out var normalizedRole))
+                throw new InvalidOperationException(
+                    $"Role '{role}' is not a canonical application role.");
+
             if (!await _roleManager.RoleExistsAsync(normalizedRole))
                 throw new InvalidOperationException($"Role '{normalizedRole}' does not exist.");
 
@@ -141,6 +144,7 @@ namespace SeamsApp.Services
         private async Task<UserResponse> ToResponseAsync(User user)
         {
             var roles = await _userManager.GetRolesAsync(user);
+            IdentityRoleUtility.TryGetCanonicalRole(roles, out var canonicalRole);
 
             return new UserResponse
             {
@@ -148,7 +152,7 @@ namespace SeamsApp.Services
                 UserName = user.UserName,
                 Email = user.Email,
                 IsActive = user.IsActive,
-                Role = roles.FirstOrDefault(),
+                Role = canonicalRole.Length == 0 ? null : canonicalRole,
                 DepartmentId = user.DepartmentId
             };
         }
@@ -162,9 +166,5 @@ namespace SeamsApp.Services
             return id;
         }
 
-        private static string NormalizeRole(string role)
-        {
-            return role.Trim().ToLowerInvariant();
-        }
     }
 }
