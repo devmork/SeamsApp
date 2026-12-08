@@ -27,6 +27,9 @@ public class ApiSession
     /// <summary>The access token issued by the last successful sign-in, if any.</summary>
     public string? AccessToken { get; private set; }
 
+    /// <summary>The refresh token issued by the last successful sign-in, if any.</summary>
+    public string? RefreshToken { get; private set; }
+
     /// <summary>
     /// POSTs credentials to /api/auth/login and, on success, captures the issued
     /// bearer access token so subsequent requests authenticate. Returns the raw
@@ -42,7 +45,8 @@ public class ApiSession
             var body = await response.Content.ReadAsStringAsync();
             response.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
-            AccessToken = ReadAccessToken(body);
+            AccessToken = ReadProperty(body, "accessToken");
+            RefreshToken = ReadProperty(body, "refreshToken");
             UseBearerAuthentication();
         }
         return response;
@@ -62,9 +66,9 @@ public class ApiSession
     public Task<HttpResponseMessage> PostAsJsonAsync<T>(string url, T body) =>
         _client.PostAsJsonAsync(url, body);
 
-    private static string? ReadAccessToken(string body)
+    private static string? ReadProperty(string body, string name)
     {
         using var json = JsonDocument.Parse(body);
-        return json.RootElement.TryGetProperty("accessToken", out var token) ? token.GetString() : null;
+        return json.RootElement.TryGetProperty(name, out var value) ? value.GetString() : null;
     }
 }

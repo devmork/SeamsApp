@@ -35,6 +35,20 @@ public class AuthController : ControllerBase
         return Ok(response);
     }
 
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Refresh([FromBody] RefreshRequest req)
+    {
+        var response = await _authService.RefreshAsync(req.RefreshToken);
+        if (response == null)
+        {
+            return Unauthorized(new { Error = "Invalid or expired refresh token." });
+        }
+        return Ok(response);
+    }
+
     [HttpPost("logout")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

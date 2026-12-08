@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using SeamsApp.Data;
 using SeamsApp.DTOs.Auth;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
@@ -11,15 +13,21 @@ namespace SeamsApp.Services
         private readonly UserManager<User> _userManager;
         private readonly SignInManager<User> _signInManager;
         private readonly IAccessTokenService _accessTokenService;
+        private readonly SeamsDbContext _dbContext;
+        private readonly JwtOptions _jwtOptions;
 
         public AuthService(
             UserManager<User> userManager,
             SignInManager<User> signInManager,
-            IAccessTokenService accessTokenService)
+            IAccessTokenService accessTokenService,
+            SeamsDbContext dbContext,
+            JwtOptions jwtOptions)
         {
             _userManager = userManager;
             _signInManager = signInManager;
             _accessTokenService = accessTokenService;
+            _dbContext = dbContext;
+            _jwtOptions = jwtOptions;
         }
 
         public async Task<LoginResponse?> LoginAsync(string email, string password)
@@ -47,10 +55,47 @@ namespace SeamsApp.Services
             if (response is null)
                 return null;
 
-            var token = _accessTokenService.Create(user.Id, response.Email, response.Role);
-            response.AccessToken = token.Token;
-            response.ExpiresAt = token.ExpiresAt;
-            return response;
+            var now = DateTime.UtcNow;
+            return await IssueSessionAsync(user, response, now, now.Add(_jwtOptions.RefreshTokenMaxLifetime));
+        }
+
+        public async Task<LoginResponse?> RefreshAsync(string refreshToken)
+        {
+            var now = DateTime.UtcNow;
+            var hash = RefreshTokenUtility.Hash(refreshToken);
+            var stored = await _dbContext.RefreshTokens.AsNoTracking()
+                .SingleOrDefaultAsync(t => t.TokenHash == hash);
+
+            if (stored is null
+                || stored.RevokedAt is not null
+                || stored.SlidingExpiresAt <= now
+                || stored.AbsoluteExpiresAt <= now)
+            {
+                return null;
+            }
+
+            var user = await _userManager.FindByIdAsync(stored.UserId.ToString());
+            if (user is null || user.IsActive != 1)
+            {
+                await RevokeAsync(stored.Id, now, RefreshTokenRevokeReasons.AccountRevoked);
+                return null;
+            }
+
+            var response = await BuildResponseAsync(user);
+            if (response is null)
+                return null;
+
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+            if (await RevokeAsync(stored.Id, now, RefreshTokenRevokeReasons.Rotated) == 0)
+                return null;
+
+            var session = await IssueSessionAsync(
+                user,
+                response,
+                now,
+                DateTime.SpecifyKind(stored.AbsoluteExpiresAt, DateTimeKind.Utc));
+            await transaction.CommitAsync();
+            return session;
         }
 
         public Task LogoutAsync()
@@ -80,5 +125,39 @@ namespace SeamsApp.Services
                 Role = role
             };
         }
+
+        private async Task<LoginResponse> IssueSessionAsync(
+            User user,
+            LoginResponse response,
+            DateTime now,
+            DateTime absoluteExpiresAt)
+        {
+            var access = _accessTokenService.Create(user.Id, response.Email, response.Role);
+
+            var refreshToken = RefreshTokenUtility.Generate();
+            var slidingExpiresAt = now.Add(_jwtOptions.RefreshTokenLifetime);
+            _dbContext.RefreshTokens.Add(new RefreshToken
+            {
+                UserId = user.Id,
+                TokenHash = RefreshTokenUtility.Hash(refreshToken),
+                LastUsedAt = now,
+                SlidingExpiresAt = slidingExpiresAt < absoluteExpiresAt ? slidingExpiresAt : absoluteExpiresAt,
+                AbsoluteExpiresAt = absoluteExpiresAt
+            });
+            await _dbContext.SaveChangesAsync();
+
+            response.AccessToken = access.Token;
+            response.ExpiresAt = access.ExpiresAt;
+            response.RefreshToken = refreshToken;
+            response.RefreshTokenExpiresAt = absoluteExpiresAt;
+            return response;
+        }
+
+        private Task<int> RevokeAsync(int refreshTokenId, DateTime now, string reason) =>
+            _dbContext.RefreshTokens
+                .Where(t => t.Id == refreshTokenId && t.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.RevokedAt, now)
+                    .SetProperty(t => t.RevokeReason, reason));
     }
 }

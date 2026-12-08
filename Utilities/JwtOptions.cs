@@ -15,6 +15,8 @@ namespace SeamsApp.Utilities
         public const int MinimumKeyBytes = 32;
 
         public const int DefaultAccessTokenMinutes = 15;
+        public const int DefaultRefreshTokenDays = 7;
+        public const int DefaultRefreshTokenMaxDays = 30;
 
         public string Issuer { get; init; } = string.Empty;
         public string Audience { get; init; } = string.Empty;
@@ -24,6 +26,16 @@ namespace SeamsApp.Utilities
         public int AccessTokenMinutes { get; init; } = DefaultAccessTokenMinutes;
 
         public TimeSpan AccessTokenLifetime => TimeSpan.FromMinutes(AccessTokenMinutes);
+
+        /// <summary>Refresh-token idle limit in days, counted from last use; defaults to 7.</summary>
+        public int RefreshTokenDays { get; init; } = DefaultRefreshTokenDays;
+
+        /// <summary>Refresh-token hard limit in days, counted from sign-in; defaults to 30.</summary>
+        public int RefreshTokenMaxDays { get; init; } = DefaultRefreshTokenMaxDays;
+
+        public TimeSpan RefreshTokenLifetime => TimeSpan.FromDays(RefreshTokenDays);
+
+        public TimeSpan RefreshTokenMaxLifetime => TimeSpan.FromDays(RefreshTokenMaxDays);
 
         /// <summary>
         /// Reads the <c>Jwt</c> section and validates it. Throws
@@ -40,7 +52,9 @@ namespace SeamsApp.Utilities
                 Key = section["Key"] ?? string.Empty,
                 AccessTokenMinutes = int.TryParse(section["AccessTokenMinutes"], out var minutes) && minutes > 0
                     ? minutes
-                    : DefaultAccessTokenMinutes
+                    : DefaultAccessTokenMinutes,
+                RefreshTokenDays = ReadPositiveDays(section, "RefreshTokenDays", DefaultRefreshTokenDays),
+                RefreshTokenMaxDays = ReadPositiveDays(section, "RefreshTokenMaxDays", DefaultRefreshTokenMaxDays)
             };
 
             if (string.IsNullOrWhiteSpace(options.Issuer))
@@ -55,7 +69,25 @@ namespace SeamsApp.Utilities
                     $"Jwt:Key is required and must be at least {MinimumKeyBytes} bytes for HMAC-SHA256.");
             }
 
+            if (options.RefreshTokenDays > options.RefreshTokenMaxDays)
+            {
+                throw new InvalidOperationException(
+                    "Jwt:RefreshTokenDays cannot exceed Jwt:RefreshTokenMaxDays.");
+            }
+
             return options;
+        }
+
+        private static int ReadPositiveDays(IConfigurationSection section, string key, int defaultValue)
+        {
+            var raw = section[key];
+            if (string.IsNullOrWhiteSpace(raw))
+                return defaultValue;
+
+            if (!int.TryParse(raw, out var days) || days <= 0)
+                throw new InvalidOperationException($"Jwt:{key} must be a positive whole number of days.");
+
+            return days;
         }
     }
 }

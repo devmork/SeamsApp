@@ -16,10 +16,9 @@ using SeamsApp.Utilities;
 namespace SeamsApp.Tests;
 
 /// <summary>
-/// Access-token-only bearer auth: sign-in issues a short-lived JWT (there is no
-/// refresh token, so expiry means signing in again), protected endpoints accept
-/// it, cookies authenticate nothing, and role doors behave exactly as they did
-/// under cookie authentication. All assertions are made over real HTTP against
+/// Bearer auth: sign-in issues a short-lived JWT alongside a refresh token,
+/// protected endpoints accept the access token, cookies authenticate nothing,
+/// and role doors behave exactly as they did under cookie authentication. All assertions are made over real HTTP against
 /// the real sign-in endpoint.
 /// </summary>
 public class BearerTokenTests
@@ -51,9 +50,10 @@ public class BearerTokenTests
         Assert.Equal(SeamsWebApplicationFactory.SuperAdminEmail, body.GetProperty("email").GetString());
         Assert.Equal(Roles.SuperAdmin, body.GetProperty("role").GetString());
 
-        // Access-token-only contract (owner decision): no refresh token is
-        // issued in any field, and no auth cookie is set on sign-in.
-        Assert.False(body.TryGetProperty("refreshToken", out _));
+        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("refreshToken").GetString()));
+        Assert.True(body.TryGetProperty("refreshTokenExpiresAt", out _));
+
+        // No auth cookie is set on sign-in.
         var hasAuthCookie = response.Headers.TryGetValues("Set-Cookie", out var cookies)
             && cookies.Any(c => c.StartsWith("seams.auth=", StringComparison.OrdinalIgnoreCase));
         Assert.False(hasAuthCookie);
@@ -141,18 +141,6 @@ public class BearerTokenTests
 
         var anonymousLogout = await app.CreateSession().Client.PostAsync("/api/auth/logout", null);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymousLogout.StatusCode);
-    }
-
-    [Fact]
-    public async Task There_is_no_refresh_endpoint()
-    {
-        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
-
-        // Owner decision: no refresh concept at all — no endpoint, no rotation.
-        // An expired access token means signing in again.
-        var refresh = await app.CreateSession().PostAsJsonAsync("/api/auth/refresh", new { });
-
-        Assert.Equal(HttpStatusCode.NotFound, refresh.StatusCode);
     }
 
     private static string CreateExpiredToken()

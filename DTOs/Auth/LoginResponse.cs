@@ -15,11 +15,19 @@ public sealed record LoginResponse
 
     /// <summary>
     /// Short-lived bearer access token (15 minutes by default) for the signed-in
-    /// account. Populated by sign-in only; current-user lookup leaves it null.
-    /// There is no refresh token: when this expires the client must sign in again.
+    /// account. Populated by sign-in and refresh only; current-user lookup leaves it null.
     /// </summary>
     public string? AccessToken { get; set; }
 
     /// <summary>UTC instant at which <see cref="AccessToken"/> expires.</summary>
     public DateTime? ExpiresAt { get; set; }
+
+    /// <summary>
+    /// Opaque refresh token. Each refresh rotates it, so the value returned by the
+    /// latest sign-in or refresh is the only one that stays valid.
+    /// </summary>
+    public string? RefreshToken { get; set; }
+
+    /// <summary>UTC instant after which <see cref="RefreshToken"/> can no longer be used (30 days from sign-in by default).</summary>
+    public DateTime? RefreshTokenExpiresAt { get; set; }
 }

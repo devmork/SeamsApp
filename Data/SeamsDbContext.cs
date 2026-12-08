@@ -18,6 +18,7 @@ namespace SeamsApp.Data
         public DbSet<Student> Students { get; set; }
         public DbSet<StudentApplication> StudentApplications { get; set; }
         public DbSet<Department> Departments { get; set; }
+        public DbSet<RefreshToken> RefreshTokens { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -62,6 +63,17 @@ namespace SeamsApp.Data
                 .WithMany()
                 .HasForeignKey(e => e.DepartmentId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<RefreshToken>(entity =>
+            {
+                entity.Property(t => t.TokenHash).HasMaxLength(64);
+                entity.Property(t => t.RevokeReason).HasMaxLength(32);
+                entity.HasIndex(t => t.TokenHash).IsUnique();
+                entity.HasOne<User>()
+                    .WithMany()
+                    .HasForeignKey(t => t.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
         }
     }
 }
