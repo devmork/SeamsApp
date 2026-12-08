@@ -19,10 +19,20 @@ namespace SeamsApp.Data
         public DbSet<StudentApplication> StudentApplications { get; set; }
         public DbSet<Department> Departments { get; set; }
         public DbSet<RefreshToken> RefreshTokens { get; set; }
+        public DbSet<AcademicProgram> AcademicPrograms { get; set; }
+        public DbSet<YearLevel> YearLevels { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+
+            builder.Entity<AcademicProgram>()
+                .HasIndex(p => p.Name)
+                .IsUnique();
+
+            builder.Entity<YearLevel>()
+                .HasIndex(y => y.Name)
+                .IsUnique();
 
             builder.Entity<Student>()
                 .HasOne(s => s.User)
