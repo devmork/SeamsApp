@@ -11,11 +11,16 @@ namespace SeamsApp.Services
     {
         private readonly SeamsDbContext _dbContext;
         private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly TimeProvider _timeProvider;
 
-        public AttendanceRecordService(SeamsDbContext dbContext, IHttpContextAccessor httpContextAccessor)
+        public AttendanceRecordService(
+            SeamsDbContext dbContext,
+            IHttpContextAccessor httpContextAccessor,
+            TimeProvider timeProvider)
         {
             _dbContext = dbContext;
             _httpContextAccessor = httpContextAccessor;
+            _timeProvider = timeProvider;
         }
 
         public async Task<AttendanceRecordResponse> CreateAttendanceRecordAsync(AttendanceRecordRequest attendanceRecordRequest)
@@ -146,7 +151,7 @@ namespace SeamsApp.Services
 
             // Session windows are naive local wall-clock times (the SPA sends
             // "date T time" with no offset), so they must be compared with local time.
-            var now = DateTime.Now;
+            var now = _timeProvider.GetLocalNow().DateTime;
 
             // A student belongs to no department: they see sessions from every
             // department, grouped by the one that staged each.
@@ -194,7 +199,7 @@ namespace SeamsApp.Services
                                 EndTime = a.EndTime,
                                 Status = record != null ? 1
                                     : now < a.StartTime ? 2   // upcoming
-                                    : now <= a.EndTime ? 3    // ongoing
+                                    : now < a.EndTime ? 3     // ongoing
                                     : 0,                      // ended without a record
                             };
                         })

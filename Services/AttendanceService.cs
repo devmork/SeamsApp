@@ -13,21 +13,31 @@ namespace SeamsApp.Services
         private readonly SeamsDbContext _dbContext;
         private readonly IMapper _mapper;
         private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly TimeProvider _timeProvider;
 
         public AttendanceService(
                             SeamsDbContext dbContext,
                             IMapper mapper,
-                            IHttpContextAccessor httpContextAccessor)
+                            IHttpContextAccessor httpContextAccessor,
+                            TimeProvider timeProvider)
         {
             _dbContext = dbContext;
             _mapper = mapper;
             _httpContextAccessor = httpContextAccessor;
+            _timeProvider = timeProvider;
 
         }
         public async Task<AttendanceRequest> CreateAttendanceAsync(int eventId, AttendanceRequest attendanceRequest)
         {
             if (!await CanReachEventAsync(eventId))
                 throw new InvalidOperationException("This event does not belong to your department.");
+
+            var eventEndDate = await _dbContext.Events
+                .Where(e => e.EventId == eventId)
+                .Select(e => (DateTime?)e.EndDate)
+                .FirstOrDefaultAsync();
+            if (eventEndDate == null || eventEndDate.Value.Date < _timeProvider.GetLocalNow().Date)
+                return null!;
 
             var userId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
 

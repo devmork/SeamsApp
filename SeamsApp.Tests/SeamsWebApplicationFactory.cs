@@ -21,6 +21,8 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
     private SqliteConnection? _connection;
     private bool _initialized;
 
+    public MutableTimeProvider Clock { get; } = new();
+
     public const string SuperAdminEmail = "super-admin@test.local";
     public const string SuperAdminPassword = "Super-Admin123!";
 
@@ -47,6 +49,10 @@ public class SeamsWebApplicationFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
+            var timeProvider = services.SingleOrDefault(d => d.ServiceType == typeof(TimeProvider));
+            if (timeProvider is not null) services.Remove(timeProvider);
+            services.AddSingleton<TimeProvider>(Clock);
+
             // Replace the SQL Server DbContext with a shared in-memory SQLite database.
             // EF Core 9 keeps provider configuration in IDbContextOptionsConfiguration<T>,
             // so removing only DbContextOptions<T> leaves the SqlServer provider behind.

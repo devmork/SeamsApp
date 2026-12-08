@@ -114,7 +114,7 @@ namespace SeamsApp.Controllers
             var newAttendance = await _attendanceService.CreateAttendanceAsync(eventId, attendanceRequest);
             if (newAttendance == null)
             {
-                return BadRequest();
+                return BadRequest("Cannot add a session because the event does not exist or its inclusive end date has passed.");
             }
 
             return Ok(newAttendance);

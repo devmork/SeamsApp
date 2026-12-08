@@ -15,17 +15,20 @@ namespace SeamsApp.Services
         private readonly IConfiguration _configuration;
         private readonly IAttendanceRecordService _attendanceRecordService;
         private readonly IHttpContextAccessor httpContextAccessor;
+        private readonly TimeProvider _timeProvider;
 
         public AttendanceQrService(
             SeamsDbContext dbContext,
             IConfiguration configuration,
             IAttendanceRecordService attendanceRecordService,
-            IHttpContextAccessor httpContextAccessor)
+            IHttpContextAccessor httpContextAccessor,
+            TimeProvider timeProvider)
         {
             _dbContext = dbContext;
             _configuration = configuration;
             _attendanceRecordService = attendanceRecordService;
             this.httpContextAccessor = httpContextAccessor;
+            _timeProvider = timeProvider;
         }
 
         public async Task<AttendanceQrResponse?> GenerateSessionQrAsync(int attendanceId)
@@ -94,11 +97,11 @@ namespace SeamsApp.Services
             // Same attendance window that governs the session: students may only log in
             // between the session's StartTime and EndTime. Session times are naive local
             // wall-clock values (the SPA sends no offset), so compare against local time.
-            var now = DateTime.Now;
+            var now = _timeProvider.GetLocalNow().DateTime;
             if (now < attendance.StartTime)
                 throw new InvalidOperationException("Attendance is not open yet.");
 
-            if (now > attendance.EndTime)
+            if (now >= attendance.EndTime)
                 throw new InvalidOperationException("Attendance is already closed.");
 
             var student = await _dbContext.Students
