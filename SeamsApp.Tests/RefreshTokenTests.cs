@@ -23,6 +23,7 @@ namespace SeamsApp.Tests;
 public class RefreshTokenTests
 {
     private const string RefreshPath = "/api/auth/refresh";
+    private const string LogoutPath = "/api/auth/logout";
 
     [Fact]
     public async Task Sign_in_returns_a_refresh_token_and_its_absolute_expiry()
@@ -61,6 +62,60 @@ public class RefreshTokenTests
 
         var again = await Refresh(app, replacement);
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task Replaying_a_rotated_token_within_the_grace_window_returns_401_and_revokes_nothing()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var first = await app.LoginAsSuperAdminAsync();
+        var other = await app.LoginAsSuperAdminAsync();
+        var replacement = await RefreshedTokenAsync(app, first.RefreshToken!);
+
+        var replay = await Refresh(app, first.RefreshToken!);
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+
+        var replacementStillValid = await Refresh(app, replacement);
+        Assert.Equal(HttpStatusCode.OK, replacementStillValid.StatusCode);
+        var otherStillValid = await Refresh(app, other.RefreshToken!);
+        Assert.Equal(HttpStatusCode.OK, otherStillValid.StatusCode);
+    }
+
+    [Fact]
+    public async Task Replaying_a_rotated_token_after_the_grace_window_revokes_every_refresh_token_of_the_user()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var first = await app.LoginAsSuperAdminAsync();
+        var other = await app.LoginAsSuperAdminAsync();
+        var replacement = await RefreshedTokenAsync(app, first.RefreshToken!);
+        await BackdateRevocationAsync(app, UserIdOf(first), "rotated", seconds: 31);
+
+        var replay = await Refresh(app, first.RefreshToken!);
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(app, replacement)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(app, other.RefreshToken!)).StatusCode);
+
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
+        var active = await db.RefreshTokens.Where(t => t.UserId == UserIdOf(first) && t.RevokedAt == null).CountAsync();
+        Assert.Equal(0, active);
+        Assert.Equal("reuse_detected", await RevokeReasonOfAsync(db, other.RefreshToken!));
+    }
+
+    [Fact]
+    public async Task Reuse_detection_does_not_touch_other_users_refresh_tokens()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var first = await app.LoginAsSuperAdminAsync();
+        var officer = await app.LoginAsRoleAsync(Roles.DepartmentOfficer);
+        await RefreshedTokenAsync(app, first.RefreshToken!);
+        await BackdateRevocationAsync(app, UserIdOf(first), "rotated", seconds: 31);
+
+        await Refresh(app, first.RefreshToken!);
+
+        var officerStillValid = await Refresh(app, officer.RefreshToken!);
+        Assert.Equal(HttpStatusCode.OK, officerStillValid.StatusCode);
     }
 
     [Fact]
@@ -177,14 +232,88 @@ public class RefreshTokenTests
     {
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var loggedOut = await app.LoginAsSuperAdminAsync();
-        await RevokeRefreshTokensAsync(app, UserIdOf(loggedOut), "logged_out");
         var live = await app.LoginAsSuperAdminAsync();
+        await Logout(loggedOut, loggedOut.RefreshToken!);
 
         var rejected = await Refresh(app, loggedOut.RefreshToken!);
         Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
 
         var accepted = await Refresh(app, live.RefreshToken!);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_revokes_the_callers_own_refresh_token_and_returns_no_content()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var session = await app.LoginAsSuperAdminAsync();
+        var other = await app.LoginAsSuperAdminAsync();
+
+        var logout = await Logout(session, session.RefreshToken!);
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(app, session.RefreshToken!)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(app, other.RefreshToken!)).StatusCode);
+
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
+        Assert.Equal("logged_out", await RevokeReasonOfAsync(db, session.RefreshToken!));
+    }
+
+    [Fact]
+    public async Task Logout_with_another_users_refresh_token_returns_no_content_and_changes_nothing()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var caller = await app.LoginAsSuperAdminAsync();
+        var officer = await app.LoginAsRoleAsync(Roles.DepartmentOfficer);
+
+        var logout = await Logout(caller, officer.RefreshToken!);
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(app, officer.RefreshToken!)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_with_an_unknown_refresh_token_returns_no_content_and_changes_nothing()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var caller = await app.LoginAsSuperAdminAsync();
+        var other = await app.LoginAsSuperAdminAsync();
+
+        var logout = await Logout(caller, "not-a-refresh-token");
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(app, other.RefreshToken!)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_with_an_already_rotated_token_returns_no_content_and_keeps_its_reason()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var session = await app.LoginAsSuperAdminAsync();
+        var replacement = await RefreshedTokenAsync(app, session.RefreshToken!);
+
+        var logout = await Logout(session, session.RefreshToken!);
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(app, replacement)).StatusCode);
+
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
+        Assert.Equal("rotated", await RevokeReasonOfAsync(db, session.RefreshToken!));
+    }
+
+    [Fact]
+    public async Task Logout_does_not_trigger_reuse_detection_for_the_callers_other_sessions()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var session = await app.LoginAsSuperAdminAsync();
+        var other = await app.LoginAsSuperAdminAsync();
+        await Logout(session, session.RefreshToken!);
+        await BackdateRevocationAsync(app, UserIdOf(session), "logged_out", seconds: 31);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Refresh(app, session.RefreshToken!)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Refresh(app, other.RefreshToken!)).StatusCode);
     }
 
     [Fact]
@@ -198,26 +327,36 @@ public class RefreshTokenTests
         var rejected = await Refresh(app, officer.RefreshToken!);
         Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
 
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
+            Assert.Equal("account_revoked", await RevokeReasonOfAsync(db, officer.RefreshToken!));
+        }
+
         await SetActiveAsync(app, userId, 1);
         var stillRevoked = await Refresh(app, officer.RefreshToken!);
         Assert.Equal(HttpStatusCode.Unauthorized, stillRevoked.StatusCode);
     }
 
     [Fact]
-    public async Task A_deleted_account_fails_refresh()
+    public async Task A_deleted_account_fails_refresh_and_leaves_no_live_refresh_token()
     {
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var officer = await app.LoginAsRoleAsync(Roles.DepartmentOfficer);
+        var userId = UserIdOf(officer);
         using (var scope = app.Services.CreateScope())
         {
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
-            var user = await userManager.FindByIdAsync(UserIdOf(officer).ToString());
+            var user = await userManager.FindByIdAsync(userId.ToString());
             Assert.True((await userManager.DeleteAsync(user!)).Succeeded);
         }
 
         var rejected = await Refresh(app, officer.RefreshToken!);
 
         Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+        using var verifyScope = app.Services.CreateScope();
+        var db = verifyScope.ServiceProvider.GetRequiredService<SeamsDbContext>();
+        Assert.False(await db.RefreshTokens.AnyAsync(t => t.UserId == userId && t.RevokedAt == null));
     }
 
     [Fact]
@@ -316,14 +455,29 @@ public class RefreshTokenTests
             await rows.ExecuteUpdateAsync(s => s.SetProperty(t => t.SlidingExpiresAt, past));
     }
 
-    private static async Task RevokeRefreshTokensAsync(SeamsWebApplicationFactory app, int userId, string reason)
+    private static async Task BackdateRevocationAsync(SeamsWebApplicationFactory app, int userId, string reason, int seconds)
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
-        await db.RefreshTokens.Where(t => t.UserId == userId)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(t => t.RevokedAt, DateTime.UtcNow)
-                .SetProperty(t => t.RevokeReason, reason));
+        var revokedAt = DateTime.UtcNow.AddSeconds(-seconds);
+        await db.RefreshTokens.Where(t => t.UserId == userId && t.RevokeReason == reason)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, revokedAt));
+    }
+
+    private static async Task<string> RefreshedTokenAsync(SeamsWebApplicationFactory app, string refreshToken)
+    {
+        var refreshed = await Refresh(app, refreshToken);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        return (await refreshed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refreshToken").GetString()!;
+    }
+
+    private static Task<HttpResponseMessage> Logout(ApiSession session, string refreshToken) =>
+        session.PostAsJsonAsync(LogoutPath, new { refreshToken });
+
+    private static async Task<string?> RevokeReasonOfAsync(SeamsDbContext db, string refreshToken)
+    {
+        var hash = RefreshTokenUtility.Hash(refreshToken);
+        return (await db.RefreshTokens.SingleAsync(t => t.TokenHash == hash)).RevokeReason;
     }
 
     private static async Task SetActiveAsync(SeamsWebApplicationFactory app, int userId, int isActive)

@@ -14,14 +14,18 @@ namespace SeamsApp.Interfaces.Services.Commands
 
         /// <summary>
         /// Rotates a refresh token: revokes it and returns the account's current role
-        /// with a fresh access token and refresh token. Returns null, and revokes
-        /// nothing, for unknown, expired, or revoked tokens. A token whose account is
-        /// inactive or deleted is revoked.
+        /// with a fresh access token and refresh token. Returns null for unknown,
+        /// expired, or logged-out tokens, revoking nothing. A rotated token presented
+        /// after its 30-second grace window revokes every refresh token of its account.
+        /// A token whose account is inactive or deleted is revoked.
         /// </summary>
         Task<LoginResponse?> RefreshAsync(string refreshToken);
 
-        /// <summary>Stateless sign-out: the client discards its access token.</summary>
-        Task LogoutAsync();
+        /// <summary>
+        /// Revokes the refresh token only if it belongs to <paramref name="userId"/>.
+        /// Other users', unknown, and already-revoked tokens change nothing.
+        /// </summary>
+        Task LogoutAsync(int userId, string refreshToken);
 
         Task<LoginResponse?> GetCurrentUserAsync(int userId);
     }

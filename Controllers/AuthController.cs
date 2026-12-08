@@ -52,9 +52,10 @@ public class AuthController : ControllerBase
     [HttpPost("logout")]
     [Authorize]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<IActionResult> Logout()
+    public async Task<IActionResult> Logout([FromBody] LogoutRequest req)
     {
-        await _authService.LogoutAsync();
+        var userId = ClaimsUtility.GetUserIdFromClaims(HttpContext);
+        await _authService.LogoutAsync(userId, req.RefreshToken);
         return NoContent();
     }
 

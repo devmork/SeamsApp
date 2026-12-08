@@ -5,5 +5,7 @@ namespace SeamsApp.Utilities
     {
         public const string Rotated = "rotated";
         public const string AccountRevoked = "account_revoked";
+        public const string LoggedOut = "logged_out";
+        public const string ReuseDetected = "reuse_detected";
     }
 }

@@ -15,6 +15,7 @@ namespace SeamsApp.Services
         private readonly IAccessTokenService _accessTokenService;
         private readonly SeamsDbContext _dbContext;
         private readonly JwtOptions _jwtOptions;
+        private static readonly TimeSpan RotationGracePeriod = TimeSpan.FromSeconds(30);
 
         public AuthService(
             UserManager<User> userManager,
@@ -66,13 +67,21 @@ namespace SeamsApp.Services
             var stored = await _dbContext.RefreshTokens.AsNoTracking()
                 .SingleOrDefaultAsync(t => t.TokenHash == hash);
 
-            if (stored is null
-                || stored.RevokedAt is not null
-                || stored.SlidingExpiresAt <= now
-                || stored.AbsoluteExpiresAt <= now)
+            if (stored is null)
+                return null;
+
+            if (stored.RevokedAt is not null)
             {
+                if (stored.RevokeReason == RefreshTokenRevokeReasons.Rotated
+                    && now - stored.RevokedAt.Value > RotationGracePeriod)
+                {
+                    await RevokeAllForUserAsync(stored.UserId, now, RefreshTokenRevokeReasons.ReuseDetected);
+                }
                 return null;
             }
+
+            if (stored.SlidingExpiresAt <= now || stored.AbsoluteExpiresAt <= now)
+                return null;
 
             var user = await _userManager.FindByIdAsync(stored.UserId.ToString());
             if (user is null || user.IsActive != 1)
@@ -98,12 +107,15 @@ namespace SeamsApp.Services
             return session;
         }
 
-        public Task LogoutAsync()
+        public async Task LogoutAsync(int userId, string refreshToken)
         {
-            // Bearer auth is stateless: there is no server session to revoke.
-            // The client discards its access token; an already-issued token simply
-            // expires at the end of its short lifetime.
-            return Task.CompletedTask;
+            var now = DateTime.UtcNow;
+            var hash = RefreshTokenUtility.Hash(refreshToken);
+            await _dbContext.RefreshTokens
+                .Where(t => t.TokenHash == hash && t.UserId == userId && t.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.RevokedAt, now)
+                    .SetProperty(t => t.RevokeReason, RefreshTokenRevokeReasons.LoggedOut));
         }
 
         public async Task<LoginResponse?> GetCurrentUserAsync(int userId)
@@ -156,6 +168,13 @@ namespace SeamsApp.Services
         private Task<int> RevokeAsync(int refreshTokenId, DateTime now, string reason) =>
             _dbContext.RefreshTokens
                 .Where(t => t.Id == refreshTokenId && t.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.RevokedAt, now)
+                    .SetProperty(t => t.RevokeReason, reason));
+
+        private Task<int> RevokeAllForUserAsync(int userId, DateTime now, string reason) =>
+            _dbContext.RefreshTokens
+                .Where(t => t.UserId == userId && t.RevokedAt == null)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(t => t.RevokedAt, now)
                     .SetProperty(t => t.RevokeReason, reason));

@@ -136,10 +136,10 @@ public class BearerTokenTests
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var session = await app.LoginAsSuperAdminAsync();
 
-        var logout = await session.Client.PostAsync("/api/auth/logout", null);
+        var logout = await session.PostAsJsonAsync("/api/auth/logout", new { refreshToken = session.RefreshToken });
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
 
-        var anonymousLogout = await app.CreateSession().Client.PostAsync("/api/auth/logout", null);
+        var anonymousLogout = await app.CreateSession().PostAsJsonAsync("/api/auth/logout", new { refreshToken = session.RefreshToken });
         Assert.Equal(HttpStatusCode.Unauthorized, anonymousLogout.StatusCode);
     }
 
