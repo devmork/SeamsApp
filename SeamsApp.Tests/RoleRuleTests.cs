@@ -180,10 +180,10 @@ public class RoleRuleTests
         (await adminA.Client.PostAsJsonAsync("/api/officer/accounts",
             new { email = $"o-{Guid.NewGuid():N}@test.local" })).EnsureSuccessStatusCode();
 
-        var now = DateTime.UtcNow;
+        var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, SessionTimeUtility.PhilippineTime);
         (await adminA.Client.PostAsJsonAsync("/api/event", new
         {
-            title = "A Event", startDate = now.AddDays(-1), endDate = now.AddDays(1),
+            title = "A Event",
             targetYearLevels = Array.Empty<int>()
         })).EnsureSuccessStatusCode();
         var eventId = (await (await adminA.GetAsync("/api/event")).Content.ReadFromJsonAsync<JsonElement>())
@@ -191,8 +191,8 @@ public class RoleRuleTests
             .GetProperty("eventId").GetInt32();
         (await adminA.Client.PostAsJsonAsync($"/api/attendance/{eventId}", new
         {
-            title = "S", date = now, session = "Morning", logType = "IN",
-            startTime = now.AddMinutes(-5), endTime = now.AddMinutes(30)
+            title = "S", date = now.ToString("yyyy-MM-dd"), session = "Morning", logType = "IN",
+            startTime = now.AddMinutes(-5).ToString("HH:mm"), endTime = now.AddMinutes(30).ToString("HH:mm")
         })).EnsureSuccessStatusCode();
         var attendanceId = (await (await adminA.GetAsync($"/api/attendance/event/{eventId}")).Content
             .ReadFromJsonAsync<JsonElement>()).EnumerateArray().First().GetProperty("attendanceId").GetInt32();

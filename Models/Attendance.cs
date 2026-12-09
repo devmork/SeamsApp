@@ -13,13 +13,16 @@ namespace SeamsApp.Models.Base
         public int AttendanceId { get; set; }
         public int EventId { get; set; }
         public string? Title { get; set; }
-        public DateTime Date { get; set; }
+        /// <summary>Calendar date of the session in Philippine Time.</summary>
+        public DateOnly Date { get; set; }
         public string? Session { get; set; }
-        public string? LogType { get; set; }  
+        public string? LogType { get; set; }
+        /// <summary>Start time-of-day in Philippine Time on <see cref="Date"/>.</summary>
         [Required]
-        public DateTime StartTime { get; set; }
+        public TimeOnly StartTime { get; set; }
+        /// <summary>End time-of-day in Philippine Time on <see cref="Date"/>; must be after <see cref="StartTime"/>.</summary>
         [Required]
-        public DateTime EndTime { get; set; }
+        public TimeOnly EndTime { get; set; }
         public int Status { get; set; }
         public int CreatedBy { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

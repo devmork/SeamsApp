@@ -46,13 +46,11 @@ public class ScopingTests
     private static async Task<(int EventId, int AttendanceId)> CreateEventWithOpenSessionAsync(
         SeamsWebApplicationFactory app, ApiSession departmentAdmin, string title)
     {
-        // The SPA sends naive local wall-clock times, so the fixture does too.
-        var now = DateTime.Now;
+        // The SPA sends Philippine Time date + HH:mm wall-clock times, so the fixture does too.
+        var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, SessionTimeUtility.PhilippineTime);
         var eventResponse = await departmentAdmin.Client.PostAsJsonAsync("/api/event", new
         {
             title,
-            startDate = now.AddDays(-1),
-            endDate = now.AddDays(1),
             targetYearLevels = Array.Empty<int>()
         });
         eventResponse.EnsureSuccessStatusCode();
@@ -68,11 +66,11 @@ public class ScopingTests
         var sessionResponse = await departmentAdmin.Client.PostAsJsonAsync($"/api/attendance/{eventId}", new
         {
             title = sessionTitle,
-            date = now,
+            date = now.ToString("yyyy-MM-dd"),
             session = "Morning",
             logType = "IN",
-            startTime = now.AddMinutes(-5),
-            endTime = now.AddMinutes(30)
+            startTime = now.AddMinutes(-5).ToString("HH:mm"),
+            endTime = now.AddMinutes(30).ToString("HH:mm")
         });
         sessionResponse.EnsureSuccessStatusCode();
 
@@ -245,8 +243,6 @@ public class ScopingTests
             var orphan = new Event
             {
                 Title = "Orphan Event",
-                StartDate = now.AddDays(-1),
-                EndDate = now.AddDays(1),
                 Status = 1,
                 CreatedBy = 1,
                 DepartmentId = null
@@ -257,11 +253,11 @@ public class ScopingTests
             {
                 EventId = orphan.EventId,
                 Title = "Orphan session",
-                Date = now,
+                Date = DateOnly.FromDateTime(now),
                 Session = "Morning",
                 LogType = "IN",
-                StartTime = now.AddMinutes(-5),
-                EndTime = now.AddMinutes(30),
+                StartTime = TimeOnly.FromDateTime(now.AddMinutes(-5)),
+                EndTime = TimeOnly.FromDateTime(now.AddMinutes(30)),
                 Status = 1,
                 CreatedBy = 1
             };
@@ -297,13 +293,11 @@ public class ScopingTests
         var superAdmin = await app.LoginAsSuperAdminAsync();
         var world = await CreateDepartmentWorldAsync(app, superAdmin, $"Live-{Guid.NewGuid():N}");
 
-        // The SPA sends naive local wall-clock times (no offset), so mirror that exactly.
-        var now = DateTime.Now;
+        // The SPA sends Philippine Time date + HH:mm wall-clock times, so mirror that exactly.
+        var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, SessionTimeUtility.PhilippineTime);
         (await world.DepartmentAdmin.Client.PostAsJsonAsync("/api/event", new
         {
             title = "Live Event",
-            startDate = now.AddDays(-1),
-            endDate = now.AddDays(1),
             targetYearLevels = Array.Empty<int>()
         })).EnsureSuccessStatusCode();
         var eventId = (await (await world.DepartmentAdmin.GetAsync("/api/event")).Content
@@ -317,8 +311,8 @@ public class ScopingTests
             date = now.ToString("yyyy-MM-dd"),
             session = "Morning",
             logType = "IN",
-            startTime = now.AddMinutes(-10).ToString("yyyy-MM-ddTHH:mm:ss"),
-            endTime = now.AddMinutes(30).ToString("yyyy-MM-ddTHH:mm:ss")
+            startTime = now.AddMinutes(-10).ToString("HH:mm"),
+            endTime = now.AddMinutes(30).ToString("HH:mm")
         })).EnsureSuccessStatusCode();
 
         var student = await CreateStudentAsync(app, superAdmin);

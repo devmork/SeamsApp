@@ -97,8 +97,6 @@ public class ProgramYearLevelReferenceTests
         var response = await departmentAdmin.Client.PostAsJsonAsync("/api/event", new
         {
             title,
-            startDate = now.AddDays(-1),
-            endDate = now.AddDays(1),
             targetYearLevels
         });
         response.EnsureSuccessStatusCode();
@@ -282,8 +280,6 @@ public class ProgramYearLevelReferenceTests
         var rejected = await departmentAdmin.Client.PostAsJsonAsync("/api/event", new
         {
             title = "Rejected Event",
-            startDate = now.AddDays(-1),
-            endDate = now.AddDays(1),
             targetYearLevels = new[] { activeId, retiredId }
         });
         Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
@@ -313,8 +309,6 @@ public class ProgramYearLevelReferenceTests
         Assert.Equal(HttpStatusCode.OK, (await departmentAdmin.Client.PutAsJsonAsync($"/api/event/{eventId}", new
         {
             title = "Keeps Targets",
-            startDate = now.AddDays(-1),
-            endDate = now.AddDays(1),
             targetYearLevels = new[] { targetedId }
         })).StatusCode);
 
@@ -322,8 +316,6 @@ public class ProgramYearLevelReferenceTests
         Assert.Equal(HttpStatusCode.BadRequest, (await departmentAdmin.Client.PutAsJsonAsync($"/api/event/{eventId}", new
         {
             title = "Keeps Targets",
-            startDate = now.AddDays(-1),
-            endDate = now.AddDays(1),
             targetYearLevels = new[] { targetedId, laterId }
         })).StatusCode);
     }
@@ -369,15 +361,15 @@ public class ProgramYearLevelReferenceTests
 
     private static async Task<int> OpenSessionAsync(ApiSession departmentAdmin, int eventId)
     {
-        var now = DateTime.Now;
+        var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, SessionTimeUtility.PhilippineTime);
         (await departmentAdmin.Client.PostAsJsonAsync($"/api/attendance/{eventId}", new
         {
             title = "Session",
             date = now.ToString("yyyy-MM-dd"),
             session = "Morning",
             logType = "IN",
-            startTime = now.AddMinutes(-10).ToString("yyyy-MM-ddTHH:mm:ss"),
-            endTime = now.AddMinutes(30).ToString("yyyy-MM-ddTHH:mm:ss")
+            startTime = now.AddMinutes(-10).ToString("HH:mm"),
+            endTime = now.AddMinutes(30).ToString("HH:mm")
         })).EnsureSuccessStatusCode();
 
         var sessions = (await (await departmentAdmin.GetAsync($"/api/attendance/event/{eventId}"))

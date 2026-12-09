@@ -8,6 +8,8 @@ public sealed class MutableTimeProvider : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => _utcNow ?? base.GetUtcNow();
 
+    public void SetUtcTime(DateTimeOffset utcTime) => _utcNow = utcTime.ToUniversalTime();
+
     public void SetLocalTime(DateTime localTime)
     {
         var unspecified = DateTime.SpecifyKind(localTime, DateTimeKind.Unspecified);

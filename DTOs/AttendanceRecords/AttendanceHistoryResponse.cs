@@ -5,8 +5,10 @@ namespace SeamsApp.DTOs.AttendanceRecords
         public int RecordId { get; set; }
         public int AttendanceId { get; set; }
         public string? Session { get; set; }
-        public DateTime StartTime { get; set; }
-        public DateTime EndTime { get; set; }
+        /// <summary>Start time-of-day in Philippine Time ("HH:mm:ss").</summary>
+        public TimeOnly StartTime { get; set; }
+        /// <summary>End time-of-day in Philippine Time ("HH:mm:ss").</summary>
+        public TimeOnly EndTime { get; set; }
         public int Status { get; set; } // 0 = Absent, 1 = Present, 2 = Upcoming, 3 = Ongoing
     }
 
@@ -16,7 +18,8 @@ namespace SeamsApp.DTOs.AttendanceRecords
         public string? EventTitle { get; set; }
         /// <summary>The department that staged the event, for grouping a student's history.</summary>
         public string? DepartmentName { get; set; }
-        public DateTime Date { get; set; }
+        /// <summary>Earliest session date in the group, Philippine Time ("yyyy-MM-dd").</summary>
+        public DateOnly Date { get; set; }
         public List<AttendanceSessionMarkResponse> Sessions { get; set; } = new();
     }
 }

@@ -142,8 +142,6 @@ namespace SeamsApp.Services
                 .Select(id => new EventYearLevel { EventId = eventId, YearLevelId = id }));
 
             existingEvent.Title = request.Title;
-            existingEvent.StartDate = request.StartDate;
-            existingEvent.EndDate = request.EndDate;
 
             _dbContext.Events.Update(existingEvent);
             return await _dbContext.SaveChangesAsync();

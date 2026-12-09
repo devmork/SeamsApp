@@ -111,13 +111,20 @@ namespace SeamsApp.Controllers
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<AttendanceRequest>> CreateAttendance(int eventId, [FromBody] AttendanceRequest attendanceRequest)
         {
-            var newAttendance = await _attendanceService.CreateAttendanceAsync(eventId, attendanceRequest);
-            if (newAttendance == null)
+            try
             {
-                return BadRequest("Cannot add a session because the event does not exist or its inclusive end date has passed.");
-            }
+                var newAttendance = await _attendanceService.CreateAttendanceAsync(eventId, attendanceRequest);
+                if (newAttendance == null)
+                {
+                    return BadRequest("Cannot add a session because the event does not exist or does not belong to your department.");
+                }
 
-            return Ok(newAttendance);
+                return Ok(newAttendance);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
         }
 
         [Authorize(Roles = Roles.DepartmentAdmin)]
@@ -127,7 +134,15 @@ namespace SeamsApp.Controllers
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<AttendanceRequest>> UpdateAttendance(int attendanceId, [FromBody] AttendanceRequest attendanceRequest)
         {
-            var attendance = await _attendanceService.UpdateAttendanceAsync(attendanceId, attendanceRequest);
+            AttendanceResponse attendance;
+            try
+            {
+                attendance = await _attendanceService.UpdateAttendanceAsync(attendanceId, attendanceRequest);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
             if (attendance == null)
             {
                 return NotFound();

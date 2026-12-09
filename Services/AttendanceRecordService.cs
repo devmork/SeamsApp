@@ -149,20 +149,22 @@ namespace SeamsApp.Services
                 return Enumerable.Empty<EventAttendanceGroupResponse>();
             }
 
-            // Session windows are naive local wall-clock times (the SPA sends
-            // "date T time" with no offset), so they must be compared with local time.
-            var now = _timeProvider.GetLocalNow().DateTime;
+            // Session date/times are Philippine Time wall-clock values; compare
+            // against UTC instants derived from them, never the server's local clock.
+            var nowUtc = _timeProvider.GetUtcNow();
 
             // A student belongs to no department: they see sessions from every
             // department, grouped by the one that staged each.
 
             // Fetch active sessions + events, then filter year-level targeting in memory.
+            // Every temporal state stays visible: upcoming, ongoing, and ended
+            // sessions (ended without a record reads as Absent below).
             var sessions = await _dbContext.Attendances
                 .Include(a => a.Event)
                     .ThenInclude(e => e!.Department)
                 .Include(a => a.Event)
                     .ThenInclude(e => e!.YearLevelTargets)
-                .Where(a => a.Event.Status == 1)
+                .Where(a => a.Event.Status == 1 && a.Status == 1)
                 .ToListAsync();
 
             var visibleSessions = sessions
@@ -184,9 +186,10 @@ namespace SeamsApp.Services
                     EventId = g.Key,
                     EventTitle = g.First().Event?.Title ?? string.Empty,
                     DepartmentName = g.First().Event?.Department?.Name,
-                    Date = g.First().Date,
+                    Date = g.Min(a => a.Date),
                     Sessions = g
-                        .OrderBy(a => a.StartTime)
+                        .OrderBy(a => a.Date)
+                        .ThenBy(a => a.StartTime)
                         .Select(a =>
                         {
                             recordsByAttendanceId.TryGetValue(a.AttendanceId, out var record);
@@ -198,8 +201,8 @@ namespace SeamsApp.Services
                                 StartTime = a.StartTime,
                                 EndTime = a.EndTime,
                                 Status = record != null ? 1
-                                    : now < a.StartTime ? 2   // upcoming
-                                    : now < a.EndTime ? 3     // ongoing
+                                    : nowUtc < SessionTimeUtility.GetStartInstantUtc(a) ? 2   // upcoming
+                                    : nowUtc < SessionTimeUtility.GetEndInstantUtc(a) ? 3     // ongoing
                                     : 0,                      // ended without a record
                             };
                         })
