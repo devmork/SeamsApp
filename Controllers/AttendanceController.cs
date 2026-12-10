@@ -75,7 +75,6 @@ namespace SeamsApp.Controllers
         [HttpGet("event/{eventId}")]
         [Authorize(Roles = "department_admin,department_officer")]
         [ProducesResponseType(typeof(IEnumerable<AttendanceResponse>), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<IEnumerable<AttendanceResponse>>> GetAttendanceByEventId(int eventId)
         {
@@ -88,12 +87,9 @@ namespace SeamsApp.Controllers
 
                 var attendances = await _attendanceService.GetAttendanceByEventId(eventId);
 
-                if (attendances == null || !attendances.Any())
-                {
-                    return NotFound($"No attendance records found for event ID: {eventId}");
-                }
-
-                return Ok(attendances);
+                // An event with no sessions yet is a normal empty list, not a
+                // missing resource — the event drawer fetches on every expand.
+                return Ok(attendances ?? Array.Empty<AttendanceResponse>());
             }
             catch (Exception ex)
             {
