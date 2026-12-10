@@ -191,7 +191,7 @@ public class RoleRuleTests
             .GetProperty("eventId").GetInt32();
         (await adminA.Client.PostAsJsonAsync($"/api/attendance/{eventId}", new
         {
-            title = "S", date = now.ToString("yyyy-MM-dd"), session = "Morning", logType = "IN",
+            title = "S", date = now.ToString("yyyy-MM-dd"), logType = "IN",
             startTime = now.AddMinutes(-5).ToString("HH:mm"), endTime = now.AddMinutes(30).ToString("HH:mm")
         })).EnsureSuccessStatusCode();
         var attendanceId = (await (await adminA.GetAsync($"/api/attendance/event/{eventId}")).Content

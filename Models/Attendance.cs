@@ -15,7 +15,6 @@ namespace SeamsApp.Models.Base
         public string? Title { get; set; }
         /// <summary>Calendar date of the session in Philippine Time.</summary>
         public DateOnly Date { get; set; }
-        public string? Session { get; set; }
         public string? LogType { get; set; }
         /// <summary>Start time-of-day in Philippine Time on <see cref="Date"/>.</summary>
         [Required]

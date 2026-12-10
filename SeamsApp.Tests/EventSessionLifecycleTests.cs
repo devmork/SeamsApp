@@ -38,6 +38,75 @@ public class EventSessionLifecycleTests
     }
 
     [Fact]
+    public async Task Sessions_carry_no_period_property_on_create_update_qr_or_history_payloads()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var departmentAdmin = await app.LoginAsRoleAsync(Roles.DepartmentAdmin);
+        var eventId = await CreateEventAsync(departmentAdmin, "Period-free event");
+        var student = await app.LoginAsRoleAsync(Roles.Student);
+
+        // Pin the clock inside the session window (09:00 Manila = 01:00 UTC)
+        // so the QR code issues and the history mark reads as ongoing.
+        app.Clock.SetUtcTime(new DateTimeOffset(2026, 6, 15, 1, 0, 0, TimeSpan.Zero));
+
+        // Create WITHOUT any period field: must succeed, and Log Type (separate
+        // operational state) still round-trips.
+        var createResponse = await departmentAdmin.Client.PostAsJsonAsync($"/api/attendance/{eventId}", new
+        {
+            title = "Day 1 Morning Registration",
+            date = "2026-06-15",
+            logType = "IN",
+            startTime = "08:00",
+            endTime = "10:00"
+        });
+        createResponse.EnsureSuccessStatusCode();
+        var created = await createResponse.Content.ReadFromJsonAsync<JsonElement>();
+        AssertNoPeriodProperty(created);
+        Assert.Equal("IN", created.GetProperty("logType").GetString());
+
+        var listed = (await SessionsForEventAsync(departmentAdmin, eventId))
+            .Single(s => s.GetProperty("title").GetString() == "Day 1 Morning Registration");
+        AssertNoPeriodProperty(listed);
+        Assert.Equal("IN", listed.GetProperty("logType").GetString());
+        var sessionId = listed.GetProperty("attendanceId").GetInt32();
+
+        // Update also carries no period field and answers period-free.
+        var updateResponse = await departmentAdmin.Client.PutAsJsonAsync($"/api/attendance/{sessionId}", new
+        {
+            title = "Day 1 Morning Registration (edited)",
+            date = "2026-06-15",
+            logType = "IN",
+            startTime = "08:00",
+            endTime = "10:00"
+        });
+        updateResponse.EnsureSuccessStatusCode();
+        var updated = await updateResponse.Content.ReadFromJsonAsync<JsonElement>();
+        AssertNoPeriodProperty(updated);
+        Assert.Equal("IN", updated.GetProperty("logType").GetString());
+
+        // QR payload carries no period.
+        var qrResponse = await departmentAdmin.GetAsync($"/api/attendance/{sessionId}/qr");
+        qrResponse.EnsureSuccessStatusCode();
+        AssertNoPeriodProperty(await qrResponse.Content.ReadFromJsonAsync<JsonElement>());
+
+        // Student history session mark carries no period and still reads ongoing.
+        var historyResponse = await student.GetAsync("/api/attendance-record/me");
+        historyResponse.EnsureSuccessStatusCode();
+        var mark = (await historyResponse.Content.ReadFromJsonAsync<JsonElement>())
+            .EnumerateArray()
+            .SelectMany(group => group.GetProperty("sessions").EnumerateArray())
+            .Single(s => s.GetProperty("attendanceId").GetInt32() == sessionId);
+        AssertNoPeriodProperty(mark);
+        Assert.Equal(3, mark.GetProperty("status").GetInt32()); // 3 = ongoing
+    }
+
+    private static void AssertNoPeriodProperty(JsonElement payload) =>
+        Assert.False(
+            payload.EnumerateObject().Any(p =>
+                string.Equals(p.Name, "session", StringComparison.OrdinalIgnoreCase)),
+            "payload still carries a period ('session') property");
+
+    [Fact]
     public async Task Student_status_qr_and_scans_follow_philippine_wall_clock_not_server_timezone()
     {
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
@@ -258,7 +327,6 @@ public class EventSessionLifecycleTests
         {
             title,
             date,
-            session = "Morning",
             logType = "IN",
             startTime,
             endTime

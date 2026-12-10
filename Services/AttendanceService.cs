@@ -131,7 +131,6 @@ namespace SeamsApp.Services
 
             attendance.Title = attendanceRequest.Title;
             attendance.Date = attendanceRequest.Date;
-            attendance.Session = attendanceRequest.Session;
             attendance.LogType = attendanceRequest.LogType;
             attendance.StartTime = attendanceRequest.StartTime;
             attendance.EndTime = attendanceRequest.EndTime;
