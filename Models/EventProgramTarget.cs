@@ -1,7 +1,7 @@
 namespace SeamsApp.Models
 {
     /// <summary>
-    /// A program an event is scoped to. An event with no program targets is open to every program.
+    /// A program an event targets. An event with no program targets is open to every program.
     /// </summary>
     public class EventProgramTarget
     {

@@ -13,22 +13,31 @@ namespace SeamsApp.Utilities
                 throw new UnavailableReferenceException("The selected program is not available.");
         }
 
-        public static async Task EnsureProgramsAvailableAsync(SeamsDbContext dbContext, IEnumerable<int> programIds)
+        public static Task EnsureProgramsAvailableAsync(SeamsDbContext dbContext, IEnumerable<int> programIds)
         {
-            var ids = programIds.Distinct().ToList();
-            var availableCount = await dbContext.AcademicPrograms
-                .CountAsync(p => ids.Contains(p.AcademicProgramId) && !p.IsDeactivated);
-            if (availableCount != ids.Count)
-                throw new UnavailableReferenceException("A selected program is not available.");
+            return EnsureAvailableAsync(
+                programIds,
+                ids => dbContext.AcademicPrograms.CountAsync(p => ids.Contains(p.AcademicProgramId) && !p.IsDeactivated),
+                "A selected program is not available.");
         }
 
-        public static async Task EnsureYearLevelsAvailableAsync(SeamsDbContext dbContext, IEnumerable<int> yearLevelIds)
+        public static Task EnsureYearLevelsAvailableAsync(SeamsDbContext dbContext, IEnumerable<int> yearLevelIds)
         {
-            var ids = yearLevelIds.Distinct().ToList();
-            var availableCount = await dbContext.YearLevels
-                .CountAsync(y => ids.Contains(y.YearLevelId) && !y.IsDeactivated);
-            if (availableCount != ids.Count)
-                throw new UnavailableReferenceException("A selected year level is not available.");
+            return EnsureAvailableAsync(
+                yearLevelIds,
+                ids => dbContext.YearLevels.CountAsync(y => ids.Contains(y.YearLevelId) && !y.IsDeactivated),
+                "A selected year level is not available.");
+        }
+
+        private static async Task EnsureAvailableAsync(
+            IEnumerable<int> ids,
+            Func<List<int>, Task<int>> countAvailableAsync,
+            string errorMessage)
+        {
+            var distinctIds = ids.Distinct().ToList();
+            var availableCount = await countAvailableAsync(distinctIds);
+            if (availableCount != distinctIds.Count)
+                throw new UnavailableReferenceException(errorMessage);
         }
     }
 }
