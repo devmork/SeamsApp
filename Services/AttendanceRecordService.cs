@@ -220,6 +220,7 @@ namespace SeamsApp.Services
                                     RecordId = record?.RecordID ?? -a.AttendanceId,
                                     AttendanceId = a.AttendanceId,
                                     Session = a.Session,
+                                    Date = a.Date,
                                     StartTime = a.StartTime,
                                     EndTime = a.EndTime,
                                     Status = record != null ? 1

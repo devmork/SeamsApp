@@ -118,6 +118,8 @@ public class EventSessionLifecycleTests
 
         // Dated groups come first (newest first); the sessionless group is last.
         Assert.Equal("Dated event", groups[0].GetProperty("eventTitle").GetString());
+        var datedSession = groups[0].GetProperty("sessions").EnumerateArray().Single();
+        Assert.Equal("2026-06-15", datedSession.GetProperty("date").GetString());
         var bare = groups.Single(g => g.GetProperty("eventId").GetInt32() == bareEventId);
         Assert.Equal(JsonValueKind.Null, bare.GetProperty("date").ValueKind);
         Assert.Empty(bare.GetProperty("sessions").EnumerateArray());
