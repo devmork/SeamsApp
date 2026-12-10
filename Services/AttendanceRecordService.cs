@@ -3,6 +3,7 @@ using SeamsApp.Data;
 using SeamsApp.DTOs.AttendanceRecords;
 using SeamsApp.Interfaces.Services.Commands;
 using SeamsApp.Models;
+using SeamsApp.Models.Base;
 using SeamsApp.Utilities;
 
 namespace SeamsApp.Services
@@ -179,36 +180,60 @@ namespace SeamsApp.Services
                 .GroupBy(r => r.AttendanceID)
                 .ToDictionary(g => g.Key, g => g.First());
 
-            return visibleSessions
+            // Events are student-facing even before any session exists: a
+            // sessionless event still gets a group (empty Sessions, null Date)
+            // instead of vanishing from the student's portal.
+            var events = await _dbContext.Events
+                .Include(e => e.Department)
+                .Include(e => e.YearLevelTargets)
+                .Where(e => e.Status == 1 && e.DepartmentId != null)
+                .ToListAsync();
+
+            var visibleEvents = events
+                .Where(e => EventUtility.AppliesToYearLevel(e, student.YearLevelId))
+                .ToList();
+
+            var sessionsByEventId = visibleSessions
                 .GroupBy(a => a.EventId)
-                .Select(g => new EventAttendanceGroupResponse
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            return visibleEvents
+                .Select(e =>
                 {
-                    EventId = g.Key,
-                    EventTitle = g.First().Event?.Title ?? string.Empty,
-                    DepartmentName = g.First().Event?.Department?.Name,
-                    Date = g.Min(a => a.Date),
-                    Sessions = g
-                        .OrderBy(a => a.Date)
-                        .ThenBy(a => a.StartTime)
-                        .Select(a =>
-                        {
-                            recordsByAttendanceId.TryGetValue(a.AttendanceId, out var record);
-                            return new AttendanceSessionMarkResponse
+                    sessionsByEventId.TryGetValue(e.EventId, out var eventSessions);
+                    eventSessions ??= new List<Attendance>();
+
+                    return new EventAttendanceGroupResponse
+                    {
+                        EventId = e.EventId,
+                        EventTitle = e.Title ?? string.Empty,
+                        DepartmentName = e.Department?.Name,
+                        Date = eventSessions.Count > 0 ? eventSessions.Min(a => a.Date) : null,
+                        Sessions = eventSessions
+                            .OrderBy(a => a.Date)
+                            .ThenBy(a => a.StartTime)
+                            .Select(a =>
                             {
-                                RecordId = record?.RecordID ?? -a.AttendanceId,
-                                AttendanceId = a.AttendanceId,
-                                Session = a.Session,
-                                StartTime = a.StartTime,
-                                EndTime = a.EndTime,
-                                Status = record != null ? 1
-                                    : nowUtc < SessionTimeUtility.GetStartInstantUtc(a) ? 2   // upcoming
-                                    : nowUtc < SessionTimeUtility.GetEndInstantUtc(a) ? 3     // ongoing
-                                    : 0,                      // ended without a record
-                            };
-                        })
-                        .ToList(),
+                                recordsByAttendanceId.TryGetValue(a.AttendanceId, out var record);
+                                return new AttendanceSessionMarkResponse
+                                {
+                                    RecordId = record?.RecordID ?? -a.AttendanceId,
+                                    AttendanceId = a.AttendanceId,
+                                    Session = a.Session,
+                                    StartTime = a.StartTime,
+                                    EndTime = a.EndTime,
+                                    Status = record != null ? 1
+                                        : nowUtc < SessionTimeUtility.GetStartInstantUtc(a) ? 2   // upcoming
+                                        : nowUtc < SessionTimeUtility.GetEndInstantUtc(a) ? 3     // ongoing
+                                        : 0,                      // ended without a record
+                                };
+                            })
+                            .ToList(),
+                    };
                 })
-                .OrderByDescending(g => g.Date)
+                // Dated groups newest-first; sessionless groups (null Date) last.
+                .OrderBy(g => g.Date == null)
+                .ThenByDescending(g => g.Date)
                 .ToList();
         }
 

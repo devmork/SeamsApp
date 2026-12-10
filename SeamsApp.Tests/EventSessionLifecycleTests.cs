@@ -87,6 +87,42 @@ public class EventSessionLifecycleTests
         Assert.Equal(1, await StudentStatusAsync(student, startsNowSession));
     }
 
+    [Fact]
+    public async Task Sessionless_events_appear_in_student_history_with_no_sessions_and_no_date()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var departmentAdmin = await app.LoginAsRoleAsync(Roles.DepartmentAdmin);
+        var student = await app.LoginAsRoleAsync(Roles.Student);
+
+        var bareEventId = await CreateEventAsync(departmentAdmin, "Bare event");
+        var datedEventId = await CreateEventAsync(departmentAdmin, "Dated event");
+        await CreateSessionAsync(departmentAdmin, datedEventId, "Dated session", "2026-06-15", "08:00", "09:00");
+
+        // A sessionless event targeted at a different year level stays hidden.
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var otherYearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin);
+        (await departmentAdmin.Client.PostAsJsonAsync("/api/event", new
+        {
+            title = "Other year level event",
+            targetYearLevels = new[] { otherYearLevelId }
+        })).EnsureSuccessStatusCode();
+
+        var response = await student.GetAsync("/api/attendance-record/me");
+        response.EnsureSuccessStatusCode();
+        var groups = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToList();
+
+        Assert.Equal(2, groups.Count);
+        var titles = groups.Select(g => g.GetProperty("eventTitle").GetString()).ToList();
+        Assert.Contains("Bare event", titles);
+        Assert.DoesNotContain("Other year level event", titles);
+
+        // Dated groups come first (newest first); the sessionless group is last.
+        Assert.Equal("Dated event", groups[0].GetProperty("eventTitle").GetString());
+        var bare = groups.Single(g => g.GetProperty("eventId").GetInt32() == bareEventId);
+        Assert.Equal(JsonValueKind.Null, bare.GetProperty("date").ValueKind);
+        Assert.Empty(bare.GetProperty("sessions").EnumerateArray());
+    }
+
     private static async Task<int> CreateEventAsync(ApiSession departmentAdmin, string title)
     {
         (await departmentAdmin.Client.PostAsJsonAsync("/api/event", new

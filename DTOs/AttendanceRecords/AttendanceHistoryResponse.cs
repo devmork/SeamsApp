@@ -18,8 +18,8 @@ namespace SeamsApp.DTOs.AttendanceRecords
         public string? EventTitle { get; set; }
         /// <summary>The department that staged the event, for grouping a student's history.</summary>
         public string? DepartmentName { get; set; }
-        /// <summary>Earliest session date in the group, Philippine Time ("yyyy-MM-dd").</summary>
-        public DateOnly Date { get; set; }
+        /// <summary>Earliest session date in the group, Philippine Time ("yyyy-MM-dd"); null when the event has no sessions yet.</summary>
+        public DateOnly? Date { get; set; }
         public List<AttendanceSessionMarkResponse> Sessions { get; set; } = new();
     }
 }
