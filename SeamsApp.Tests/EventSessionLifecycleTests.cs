@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using SeamsApp.Data;
+using SeamsApp.Models;
 using SeamsApp.Utilities;
 
 namespace SeamsApp.Tests;
@@ -142,6 +145,48 @@ public class EventSessionLifecycleTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var records = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray();
         Assert.Empty(records);
+    }
+
+    [Fact]
+    public async Task Scan_timestamps_are_serialized_as_utc_instants()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var departmentAdmin = await app.LoginAsRoleAsync(Roles.DepartmentAdmin);
+        var eventId = await CreateEventAsync(departmentAdmin, "Timed scans");
+        var sessionId = await CreateSessionAsync(
+            departmentAdmin, eventId, "Evening session", "2026-06-15", "08:00", "23:59");
+
+        // A scan taken at 15:43 UTC (23:43 in Manila). SQL Server's datetime2
+        // drops DateTime.Kind on roundtrip, so seed the shape production rows
+        // actually have on read: an Unspecified-kind UTC wall clock.
+        await app.LoginAsRoleAsync(Roles.Student);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
+            db.AttendanceRecords.Add(new AttendanceRecord
+            {
+                AttendanceID = sessionId,
+                SchoolStudentID = db.Students.Single().SchoolStudentId,
+                Status = 1,
+                Timestamp = new DateTime(2026, 6, 15, 15, 43, 0, DateTimeKind.Unspecified)
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var response = await departmentAdmin.GetAsync($"/api/attendance-record/attendance/{sessionId}");
+        response.EnsureSuccessStatusCode();
+        var record = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().Single();
+        var timestamp = record.GetProperty("timestamp").GetString()!;
+
+        // The payload must carry its UTC zoning; a naive string is parsed by
+        // browsers as local time and displays 8 hours early in Manila.
+        Assert.True(
+            timestamp.EndsWith("Z", StringComparison.Ordinal)
+            || timestamp.EndsWith("+00:00", StringComparison.Ordinal),
+            $"timestamp '{timestamp}' has no UTC designator");
+        var parsed = DateTimeOffset.Parse(timestamp);
+        Assert.Equal(TimeSpan.Zero, parsed.Offset);
+        Assert.Equal(new DateTime(2026, 6, 15, 15, 43, 0, DateTimeKind.Utc), parsed.UtcDateTime);
     }
 
     private static async Task<int> CreateEventAsync(ApiSession departmentAdmin, string title)

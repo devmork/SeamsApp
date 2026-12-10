@@ -91,7 +91,9 @@ namespace SeamsApp.Services
                     a.AttendanceId == r.AttendanceID
                     && _dbContext.Events.Any(e => e.EventId == a.EventId && e.DepartmentId == departmentId)));
             }
-            return await query.ToListAsync();
+            var records = await query.ToListAsync();
+            records.ForEach(RestoreUtcTimestamp);
+            return records;
         }
 
         private async Task<int?> GetCallerDepartmentIdAsync()
@@ -128,6 +130,9 @@ namespace SeamsApp.Services
             var record = await BuildResponseQuery()
                 .FirstOrDefaultAsync(r => r.RecordID == recordId);
 
+            if (record != null)
+                RestoreUtcTimestamp(record);
+
             return record!;
         }
 
@@ -137,10 +142,22 @@ namespace SeamsApp.Services
             if (departmentId != null && await GetSessionDepartmentIdAsync(attendanceId) != departmentId)
                 return Enumerable.Empty<AttendanceRecordResponse>();
 
-            return await BuildResponseQuery()
+            var records = await BuildResponseQuery()
                 .Where(r => r.AttendanceID == attendanceId)
                 .ToListAsync();
+            records.ForEach(RestoreUtcTimestamp);
+            return records;
         }
+
+        /// <summary>
+        /// Stored scan timestamps are UTC wall clocks (<see cref="DateTime.UtcNow"/>
+        /// at creation), but the datetime2 roundtrip strips
+        /// <see cref="DateTimeKind.Utc"/>, so JSON would emit a naive string that
+        /// browsers parse as local time (8 hours early in Manila). Restore the
+        /// kind at the DTO boundary so the payload carries its UTC designator.
+        /// </summary>
+        private static void RestoreUtcTimestamp(AttendanceRecordResponse response) =>
+            response.Timestamp = DateTime.SpecifyKind(response.Timestamp, DateTimeKind.Utc);
 
         public async Task<IEnumerable<EventAttendanceGroupResponse>> GetStudentAttendanceHistoryAsync(int userId)
         {
