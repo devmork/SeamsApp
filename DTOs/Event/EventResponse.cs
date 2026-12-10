@@ -7,6 +7,8 @@ namespace SeamsApp.DTOs.Event
         public List<int> TargetYearLevels { get; set; } = new();
         public List<int> TargetPrograms { get; set; } = new();
         public List<string> TargetYearLevelNames { get; set; } = new();
+        /// <summary>Active sessions belonging to the event.</summary>
+        public int SessionCount { get; set; }
     }
 }
 
