@@ -50,15 +50,13 @@ namespace SeamsApp.Controllers
         [Authorize(Roles = "department_admin,department_officer")]
         [HttpGet("attendance/{attendanceId:int}")]
         [ProducesResponseType(typeof(IEnumerable<AttendanceRecordResponse>), StatusCodes.Status200OK)]
-        [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<IEnumerable<AttendanceRecordResponse>>> GetAttendanceRecordsByAttendanceId(int attendanceId)
         {
+            // An empty feed is a normal state (nobody has scanned yet), not a
+            // missing resource: the officer monitor polls this endpoint, so
+            // 404 here would spam the console every poll until the first scan.
             var records = await _attendanceRecordService.GetAttendanceRecordsByAttendanceIdAsync(attendanceId);
-            if (records == null || !records.Any())
-            {
-                return NotFound($"No attendance records found for attendance ID: {attendanceId}");
-            }
             return Ok(records);
         }
 
