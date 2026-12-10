@@ -174,7 +174,7 @@ namespace SeamsApp.Services
             // A student belongs to no department: they see sessions from every
             // department, grouped by the one that staged each.
 
-            // Fetch active sessions + events, then filter year-level targeting in memory.
+            // Fetch active sessions + events, then filter program/year-level targeting in memory.
             // Every temporal state stays visible: upcoming, ongoing, and ended
             // sessions (ended without a record reads as Absent below).
             var sessions = await _dbContext.Attendances
@@ -182,11 +182,13 @@ namespace SeamsApp.Services
                     .ThenInclude(e => e!.Department)
                 .Include(a => a.Event)
                     .ThenInclude(e => e!.YearLevelTargets)
+                .Include(a => a.Event)
+                    .ThenInclude(e => e!.ProgramTargets)
                 .Where(a => a.Event.Status == 1 && a.Status == 1)
                 .ToListAsync();
 
             var visibleSessions = sessions
-                .Where(a => EventUtility.AppliesToYearLevel(a.Event, student.YearLevelId))
+                .Where(a => EventUtility.AppliesToStudent(a.Event, student.ProgramId, student.YearLevelId))
                 .ToList();
 
             var myRecords = await _dbContext.AttendanceRecords
@@ -203,11 +205,12 @@ namespace SeamsApp.Services
             var events = await _dbContext.Events
                 .Include(e => e.Department)
                 .Include(e => e.YearLevelTargets)
+                .Include(e => e.ProgramTargets)
                 .Where(e => e.Status == 1 && e.DepartmentId != null)
                 .ToListAsync();
 
             var visibleEvents = events
-                .Where(e => EventUtility.AppliesToYearLevel(e, student.YearLevelId))
+                .Where(e => EventUtility.AppliesToStudent(e, student.ProgramId, student.YearLevelId))
                 .ToList();
 
             var sessionsByEventId = visibleSessions

@@ -30,11 +30,25 @@ _Avoid_: officer (alone), attendance officer, scanner
 An attendee who belongs to no department. Self-applies through signup and is approved by the Super Admin; sees the events of every department, and their attendance history groups by the department that staged each session.
 _Avoid_: pupil, member, user
 
+## Academics
+
+**Program**:
+An academic program managed by the Super Admin (e.g. BSIT, BSCS). Every Student belongs to at most one Program; a student record may have no Program on record. A Program is the student's course of study — not a Department, which owns events and has no students.
+_Avoid_: course, major, department
+
+**Year Level**:
+A student's stage within their Program (e.g. 1st Year, 2nd Year), managed by the Super Admin. Every Student has at most one Year Level; a student record may have none.
+_Avoid_: grade level, batch
+
 ## Attendance
 
 **Event**:
 An attendance-holding activity owned by one department, containing zero or more sessions. An Event has no schedule of its own and no temporal status; when it happens is determined entirely by its sessions. An event with no sessions yet is simply unscheduled, and students can already see it.
 _Avoid_: activity, function
+
+**Event targeting**:
+The restriction of an Event's audience by Program and/or Year Level. An empty list in a dimension means all students in that dimension; a student matches only when both dimensions match, and a student with no value in a restricted dimension does not match. Targeting is independent of the owning Department.
+_Avoid_: scope, filter, audience restriction
 
 **Session**:
 One occurrence of an event, whose rotating QR code students scan. A Session is held on a calendar date with a start and end time in Philippine Time, and only a Session can be upcoming, ongoing, or ended.
