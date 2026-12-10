@@ -49,6 +49,14 @@ namespace SeamsApp.Services
             if (caller?.DepartmentId != null && attendance.Event.DepartmentId != caller.DepartmentId)
                 return null;
 
+            // QR codes are only issued inside the session window — the same
+            // window scans enforce — so an officer never displays a code that
+            // immediately refuses students as "not open yet" or "already closed".
+            var nowUtc = _timeProvider.GetUtcNow();
+            if (nowUtc < SessionTimeUtility.GetStartInstantUtc(attendance)
+                || nowUtc >= SessionTimeUtility.GetEndInstantUtc(attendance))
+                return null;
+
             var secret = GetSigningKey();
             var rotationSeconds = GetRotationSeconds();
             var token = AttendanceQrTokenUtility.CreateToken(attendance.AttendanceId, secret, rotationSeconds);
@@ -62,6 +70,7 @@ namespace SeamsApp.Services
                 QrCode = QRCodeImageBuilder.GetPngBytes(token),
                 ExpiresAt = AttendanceQrTokenUtility.GetExpiryUtc(rotationSeconds),
                 RefreshInSeconds = rotationSeconds,
+                Date = attendance.Date,
                 StartTime = attendance.StartTime,
                 EndTime = attendance.EndTime
             };
@@ -95,13 +104,14 @@ namespace SeamsApp.Services
                 throw new InvalidOperationException("Attendance session is not available.");
 
             // Same attendance window that governs the session: students may only log in
-            // between the session's StartTime and EndTime. Session times are naive local
-            // wall-clock values (the SPA sends no offset), so compare against local time.
-            var now = _timeProvider.GetLocalNow().DateTime;
-            if (now < attendance.StartTime)
+            // between the session's start and end. Session date/times are Philippine
+            // Time wall-clock values, so compare UTC instants derived from them —
+            // never the server machine's local clock.
+            var nowUtc = _timeProvider.GetUtcNow();
+            if (nowUtc < SessionTimeUtility.GetStartInstantUtc(attendance))
                 throw new InvalidOperationException("Attendance is not open yet.");
 
-            if (now >= attendance.EndTime)
+            if (nowUtc >= SessionTimeUtility.GetEndInstantUtc(attendance))
                 throw new InvalidOperationException("Attendance is already closed.");
 
             var student = await _dbContext.Students

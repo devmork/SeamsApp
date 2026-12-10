@@ -5,83 +5,131 @@ using SeamsApp.Utilities;
 
 namespace SeamsApp.Tests;
 
+/// <summary>
+/// Session date/time contract: a session carries a calendar <c>Date</c> and
+/// <c>StartTime</c>/<c>EndTime</c> times-of-day in Philippine Time (Asia/Manila,
+/// UTC+8). The server converts them to UTC instants, so status and scans must
+/// not depend on the server machine's timezone. Events carry no dates.
+/// Payloads mirror the SPA exactly: <c>date = "yyyy-MM-dd"</c>,
+/// <c>startTime/endTime = "HH:mm"</c>.
+/// </summary>
 public class EventSessionLifecycleTests
 {
     [Fact]
-    public async Task Sessions_can_be_added_through_the_inclusive_end_date_but_not_after_it()
+    public async Task Sessions_can_be_added_on_any_date_but_end_must_follow_start()
     {
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var departmentAdmin = await app.LoginAsRoleAsync(Roles.DepartmentAdmin);
-        var eventId = await CreateEventAsync(departmentAdmin, "Lifecycle event", DateTime.Today);
+        var eventId = await CreateEventAsync(departmentAdmin, "Dateless event");
 
-        var existingSession = await CreateSessionAsync(
-            departmentAdmin, eventId, "Existing session", DateTime.Now.AddHours(1), DateTime.Now.AddHours(2));
-
-        await UpdateEventEndDateAsync(departmentAdmin, eventId, DateTime.Today.AddDays(-1));
-        var rejected = await CreateSessionRequestAsync(
-            departmentAdmin, eventId, "Rejected session", DateTime.Now.AddHours(1), DateTime.Now.AddHours(2));
-
-        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
-        Assert.Contains("end date", await rejected.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
-
-        var sessionsAfterRejection = await SessionsForEventAsync(departmentAdmin, eventId);
-        Assert.Equal(new[] { existingSession }, sessionsAfterRejection.Select(GetAttendanceId));
-
-        await UpdateEventEndDateAsync(departmentAdmin, eventId, DateTime.Today.AddDays(1));
-        var allowedAgain = await CreateSessionAsync(
-            departmentAdmin, eventId, "Added after extension", DateTime.Now.AddHours(1), DateTime.Now.AddHours(2));
-
+        // No event end date exists to guard against: past and future sessions are allowed.
+        var past = await CreateSessionAsync(departmentAdmin, eventId, "Past session", "2020-01-01", "08:00", "09:00");
+        var future = await CreateSessionAsync(departmentAdmin, eventId, "Future session", "2030-01-01", "08:00", "09:00");
+        Assert.NotEqual(past, future);
         Assert.Equal(2, (await SessionsForEventAsync(departmentAdmin, eventId)).Count);
-        Assert.NotEqual(existingSession, allowedAgain);
+
+        // End time must be after start time on the same date.
+        var rejected = await CreateSessionRequestAsync(departmentAdmin, eventId, "Bad session", "2026-06-15", "10:00", "10:00");
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.Equal(2, (await SessionsForEventAsync(departmentAdmin, eventId)).Count);
     }
 
     [Fact]
-    public async Task Student_status_and_scans_observe_inclusive_start_and_exclusive_end_boundaries()
+    public async Task Student_status_qr_and_scans_follow_philippine_wall_clock_not_server_timezone()
     {
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
         var departmentAdmin = await app.LoginAsRoleAsync(Roles.DepartmentAdmin);
-        var eventId = await CreateEventAsync(departmentAdmin, "Timed event", DateTime.Today.AddDays(1));
+        var eventId = await CreateEventAsync(departmentAdmin, "Timed event");
         var student = await app.LoginAsRoleAsync(Roles.Student);
 
-        var start = new DateTime(2026, 6, 15, 9, 0, 0, DateTimeKind.Unspecified);
-        var end = start.AddHours(1);
-        app.Clock.SetLocalTime(start);
+        const string date = "2026-06-15";
+        // 09:00 in Manila (UTC+8) is 01:00 UTC. Pinning the server clock to UTC
+        // reproduces a UTC-configured host: wall-clock payloads must still be
+        // read as Manila times, so the 08:00-10:00 session is ongoing.
+        app.Clock.SetUtcTime(new DateTimeOffset(2026, 6, 15, 1, 0, 0, TimeSpan.Zero));
 
-        var recordedSession = await CreateSessionAsync(departmentAdmin, eventId, "Recorded", start, end);
-        var endedSession = await CreateSessionAsync(departmentAdmin, eventId, "Ended", start.AddMinutes(-1), end);
-        var startsAtEndSession = await CreateSessionAsync(
-            departmentAdmin, eventId, "Starts at end", end, end.AddHours(1));
+        var recordedSession = await CreateSessionAsync(departmentAdmin, eventId, "Recorded", date, "08:00", "10:00");
+        var endingSession = await CreateSessionAsync(departmentAdmin, eventId, "Ends at nine", date, "07:00", "09:00");
+        var startsNowSession = await CreateSessionAsync(departmentAdmin, eventId, "Starts at nine", date, "09:00", "11:00");
+        var upcomingSession = await CreateSessionAsync(departmentAdmin, eventId, "Later", date, "12:00", "13:00");
 
+        // A token for the ending session, minted while it is still ongoing;
+        // it must stop working for scans once the end arrives.
+        app.Clock.SetUtcTime(new DateTimeOffset(2026, 6, 15, 0, 59, 30, TimeSpan.Zero)); // 08:59:30 Manila
+        var endingToken = await QrTokenAsync(departmentAdmin, endingSession);
+
+        app.Clock.SetUtcTime(new DateTimeOffset(2026, 6, 15, 1, 0, 0, TimeSpan.Zero)); // 09:00 Manila
         var recordedToken = await QrTokenAsync(departmentAdmin, recordedSession);
-        var endedToken = await QrTokenAsync(departmentAdmin, endedSession);
-        var startsAtEndToken = await QrTokenAsync(departmentAdmin, startsAtEndSession);
+        var startsNowToken = await QrTokenAsync(departmentAdmin, startsNowSession);
 
+        // Inclusive start, exclusive end for student status (2 upcoming, 3 ongoing, 0 absent).
         Assert.Equal(3, await StudentStatusAsync(student, recordedSession));
-        Assert.Equal(3, await StudentStatusAsync(student, endedSession));
-        Assert.Equal(2, await StudentStatusAsync(student, startsAtEndSession));
+        Assert.Equal(0, await StudentStatusAsync(student, endingSession));
+        Assert.Equal(3, await StudentStatusAsync(student, startsNowSession));
+        Assert.Equal(2, await StudentStatusAsync(student, upcomingSession));
+
+        // QR codes are only issued inside the session window.
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await departmentAdmin.GetAsync($"/api/attendance/{upcomingSession}/qr")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await departmentAdmin.GetAsync($"/api/attendance/{endingSession}/qr")).StatusCode);
+
         Assert.Equal(HttpStatusCode.OK, (await student.Client.PostAsJsonAsync(
             "/api/attendance-record/scan", new { token = recordedToken })).StatusCode);
-
-        app.Clock.SetLocalTime(end);
-
-        Assert.Equal(1, await StudentStatusAsync(student, recordedSession));
-        Assert.Equal(0, await StudentStatusAsync(student, endedSession));
-        Assert.Equal(3, await StudentStatusAsync(student, startsAtEndSession));
-        Assert.Equal(HttpStatusCode.Conflict, (await student.Client.PostAsJsonAsync(
-            "/api/attendance-record/scan", new { token = endedToken })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await student.Client.PostAsJsonAsync(
-            "/api/attendance-record/scan", new { token = startsAtEndToken })).StatusCode);
+            "/api/attendance-record/scan", new { token = startsNowToken })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await student.Client.PostAsJsonAsync(
+            "/api/attendance-record/scan", new { token = endingToken })).StatusCode);
+
+        // The recorded session stays Present after it ends; ended ones stay visible to students.
+        app.Clock.SetUtcTime(new DateTimeOffset(2026, 6, 15, 3, 0, 0, TimeSpan.Zero)); // 11:00 Manila
+        Assert.Equal(1, await StudentStatusAsync(student, recordedSession));
+        Assert.Equal(1, await StudentStatusAsync(student, startsNowSession));
     }
 
-    private static async Task<int> CreateEventAsync(
-        ApiSession departmentAdmin, string title, DateTime endDate)
+    [Fact]
+    public async Task Sessionless_events_appear_in_student_history_with_no_sessions_and_no_date()
     {
-        var startDate = DateTime.Today;
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var departmentAdmin = await app.LoginAsRoleAsync(Roles.DepartmentAdmin);
+        var student = await app.LoginAsRoleAsync(Roles.Student);
+
+        var bareEventId = await CreateEventAsync(departmentAdmin, "Bare event");
+        var datedEventId = await CreateEventAsync(departmentAdmin, "Dated event");
+        await CreateSessionAsync(departmentAdmin, datedEventId, "Dated session", "2026-06-15", "08:00", "09:00");
+
+        // A sessionless event targeted at a different year level stays hidden.
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var otherYearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin);
+        (await departmentAdmin.Client.PostAsJsonAsync("/api/event", new
+        {
+            title = "Other year level event",
+            targetYearLevels = new[] { otherYearLevelId }
+        })).EnsureSuccessStatusCode();
+
+        var response = await student.GetAsync("/api/attendance-record/me");
+        response.EnsureSuccessStatusCode();
+        var groups = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToList();
+
+        Assert.Equal(2, groups.Count);
+        var titles = groups.Select(g => g.GetProperty("eventTitle").GetString()).ToList();
+        Assert.Contains("Bare event", titles);
+        Assert.DoesNotContain("Other year level event", titles);
+
+        // Dated groups come first (newest first); the sessionless group is last.
+        Assert.Equal("Dated event", groups[0].GetProperty("eventTitle").GetString());
+        var datedSession = groups[0].GetProperty("sessions").EnumerateArray().Single();
+        Assert.Equal("2026-06-15", datedSession.GetProperty("date").GetString());
+        var bare = groups.Single(g => g.GetProperty("eventId").GetInt32() == bareEventId);
+        Assert.Equal(JsonValueKind.Null, bare.GetProperty("date").ValueKind);
+        Assert.Empty(bare.GetProperty("sessions").EnumerateArray());
+    }
+
+    private static async Task<int> CreateEventAsync(ApiSession departmentAdmin, string title)
+    {
         (await departmentAdmin.Client.PostAsJsonAsync("/api/event", new
         {
             title,
-            startDate,
-            endDate,
             targetYearLevels = Array.Empty<int>()
         })).EnsureSuccessStatusCode();
 
@@ -91,29 +139,17 @@ public class EventSessionLifecycleTests
             .GetProperty("eventId").GetInt32();
     }
 
-    private static async Task UpdateEventEndDateAsync(
-        ApiSession departmentAdmin, int eventId, DateTime endDate)
-    {
-        var response = await departmentAdmin.Client.PutAsJsonAsync($"/api/event/{eventId}", new
-        {
-            title = "Lifecycle event",
-            startDate = DateTime.Today,
-            endDate,
-            targetYearLevels = Array.Empty<int>()
-        });
-        response.EnsureSuccessStatusCode();
-    }
-
     private static async Task<HttpResponseMessage> CreateSessionRequestAsync(
         ApiSession departmentAdmin,
         int eventId,
         string title,
-        DateTime startTime,
-        DateTime endTime) =>
+        string date,
+        string startTime,
+        string endTime) =>
         await departmentAdmin.Client.PostAsJsonAsync($"/api/attendance/{eventId}", new
         {
             title,
-            date = startTime.Date,
+            date,
             session = "Morning",
             logType = "IN",
             startTime,
@@ -124,10 +160,11 @@ public class EventSessionLifecycleTests
         ApiSession departmentAdmin,
         int eventId,
         string title,
-        DateTime startTime,
-        DateTime endTime)
+        string date,
+        string startTime,
+        string endTime)
     {
-        (await CreateSessionRequestAsync(departmentAdmin, eventId, title, startTime, endTime))
+        (await CreateSessionRequestAsync(departmentAdmin, eventId, title, date, startTime, endTime))
             .EnsureSuccessStatusCode();
         var sessions = await SessionsForEventAsync(departmentAdmin, eventId);
         return GetAttendanceId(sessions.Single(s => s.GetProperty("title").GetString() == title));

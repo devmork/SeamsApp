@@ -33,11 +33,11 @@ _Avoid_: pupil, member, user
 ## Attendance
 
 **Event**:
-An attendance-holding activity owned by one department, containing one or more sessions.
+An attendance-holding activity owned by one department, containing zero or more sessions. An Event has no schedule of its own and no temporal status; when it happens is determined entirely by its sessions. An event with no sessions yet is simply unscheduled, and students can already see it.
 _Avoid_: activity, function
 
 **Session**:
-One occurrence of an event, whose rotating QR code students scan.
+One occurrence of an event, whose rotating QR code students scan. A Session is held on a calendar date with a start and end time in Philippine Time, and only a Session can be upcoming, ongoing, or ended.
 _Avoid_: attendance (the code's entity name for a session), meeting, time slot
 
 **AttendanceRecord**:

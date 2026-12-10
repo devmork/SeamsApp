@@ -53,13 +53,11 @@ public class ReleaseJourneyTests
             .EnsureSuccessStatusCode();
 
         // 4. Department Admin creates an event and an open session.
-        var now = DateTime.Now;
+        var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, SessionTimeUtility.PhilippineTime);
         const string eventTitle = "Journey Event";
         (await departmentAdmin.Client.PostAsJsonAsync("/api/event", new
         {
             title = eventTitle,
-            startDate = now.AddDays(-1),
-            endDate = now.AddDays(1),
             targetYearLevels = Array.Empty<int>()
         })).EnsureSuccessStatusCode();
         var eventId = (await (await departmentAdmin.GetAsync("/api/event"))
@@ -71,11 +69,11 @@ public class ReleaseJourneyTests
         (await departmentAdmin.Client.PostAsJsonAsync($"/api/attendance/{eventId}", new
         {
             title = sessionTitle,
-            date = now,
+            date = now.ToString("yyyy-MM-dd"),
             session = "Morning",
             logType = "IN",
-            startTime = now.AddMinutes(-5),
-            endTime = now.AddMinutes(30)
+            startTime = now.AddMinutes(-5).ToString("HH:mm"),
+            endTime = now.AddMinutes(30).ToString("HH:mm")
         })).EnsureSuccessStatusCode();
         var attendanceId = (await (await departmentAdmin.GetAsync($"/api/attendance/event/{eventId}"))
             .Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray()
