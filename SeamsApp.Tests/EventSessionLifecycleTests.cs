@@ -169,6 +169,29 @@ public class EventSessionLifecycleTests
     }
 
     [Fact]
+    public async Task Sessions_for_event_with_none_returns_empty_list_not_404()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var departmentAdmin = await app.LoginAsRoleAsync(Roles.DepartmentAdmin);
+        var eventId = await CreateEventAsync(departmentAdmin, "Sessionless event");
+
+        // The event drawer fetches sessions on expand; an event with no
+        // sessions yet is a normal empty list, not a missing resource.
+        var response = await departmentAdmin.GetAsync($"/api/attendance/event/{eventId}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var sessions = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray();
+        Assert.Empty(sessions);
+
+        // Control: an event WITH a session still returns it.
+        await CreateSessionAsync(departmentAdmin, eventId, "Only session", "2026-06-15", "08:00", "10:00");
+        var populated = await departmentAdmin.GetAsync($"/api/attendance/event/{eventId}");
+        populated.EnsureSuccessStatusCode();
+        var only = (await populated.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray();
+        Assert.Single(only);
+    }
+
+    [Fact]
     public async Task Scan_timestamps_are_serialized_as_utc_instants()
     {
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
