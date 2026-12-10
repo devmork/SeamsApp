@@ -148,6 +148,27 @@ public class EventSessionLifecycleTests
     }
 
     [Fact]
+    public async Task Event_list_includes_session_count_without_expanding()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var departmentAdmin = await app.LoginAsRoleAsync(Roles.DepartmentAdmin);
+        var countedId = await CreateEventAsync(departmentAdmin, "Counted event");
+        await CreateSessionAsync(departmentAdmin, countedId, "First session", "2026-06-15", "08:00", "09:00");
+        await CreateSessionAsync(departmentAdmin, countedId, "Second session", "2026-06-15", "10:00", "11:00");
+        var emptyId = await CreateEventAsync(departmentAdmin, "Countless event");
+
+        // The admin event list shows the count in the card header before any
+        // drawer fetch, so list/detail payloads carry it.
+        var events = (await (await departmentAdmin.GetAsync("/api/event"))
+            .Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToList();
+
+        Assert.Equal(2, events.Single(e => e.GetProperty("eventId").GetInt32() == countedId)
+            .GetProperty("sessionCount").GetInt32());
+        Assert.Equal(0, events.Single(e => e.GetProperty("eventId").GetInt32() == emptyId)
+            .GetProperty("sessionCount").GetInt32());
+    }
+
+    [Fact]
     public async Task Sessions_for_event_with_none_returns_empty_list_not_404()
     {
         using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();

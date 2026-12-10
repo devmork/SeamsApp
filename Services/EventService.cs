@@ -100,7 +100,9 @@ namespace SeamsApp.Services
             }
 
             var events = await query.ToListAsync();
-            return _mapper.Map<IEnumerable<EventResponse>>(events);
+            var responses = _mapper.Map<List<EventResponse>>(events);
+            await ApplySessionCountsAsync(responses);
+            return responses;
         }
 
         public async Task<IEnumerable<EventResponse>> GetStudentEventsAsync()
@@ -119,7 +121,9 @@ namespace SeamsApp.Services
             var visibleEvents = events
                 .Where(e => EventUtility.AppliesToStudent(e, student?.ProgramId, student?.YearLevelId))
                 .ToList();
-            return _mapper.Map<IEnumerable<EventResponse>>(visibleEvents);
+            var responses = _mapper.Map<List<EventResponse>>(visibleEvents);
+            await ApplySessionCountsAsync(responses);
+            return responses;
         }
 
         public async Task<EventResponse> GetEventByIdAsync(int eventId)
@@ -131,6 +135,7 @@ namespace SeamsApp.Services
                 return null!;
 
             var response = _mapper.Map<EventResponse>(existingEvent);
+            await ApplySessionCountsAsync(new List<EventResponse> { response });
             return response;
         }
 
@@ -170,6 +175,22 @@ namespace SeamsApp.Services
 
             _dbContext.Events.Update(existingEvent);
             return await _dbContext.SaveChangesAsync();
+        }
+
+        private async Task ApplySessionCountsAsync(List<EventResponse> responses)
+        {
+            if (responses.Count == 0)
+                return;
+
+            var eventIds = responses.Select(r => r.EventId).ToList();
+            var counts = await _dbContext.Attendances
+                .Where(a => a.Status == 1 && eventIds.Contains(a.EventId))
+                .GroupBy(a => a.EventId)
+                .Select(g => new { EventId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.EventId, x => x.Count);
+
+            foreach (var response in responses)
+                response.SessionCount = counts.GetValueOrDefault(response.EventId);
         }
 
         private static IQueryable<Event> WithTargets(IQueryable<Event> events)
