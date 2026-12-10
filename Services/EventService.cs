@@ -38,6 +38,12 @@ namespace SeamsApp.Services
                 .Select(id => new EventYearLevel { YearLevelId = id })
                 .ToList();
 
+            var programIds = request.TargetPrograms.Distinct().ToList();
+            await AcademicReferenceUtility.EnsureProgramsAvailableAsync(_dbContext, programIds);
+            newEvent.ProgramTargets = programIds
+                .Select(id => new EventProgramTarget { ProgramId = id })
+                .ToList();
+
             await _dbContext.AddAsync(newEvent);
             await _dbContext.SaveChangesAsync();
             return _mapper.Map<EventRequest>(newEvent);
@@ -87,7 +93,7 @@ namespace SeamsApp.Services
         {
             var (_, departmentId) = await CallerUtility.GetCallerAsync(_dbContext, _httpContextAccessor);
 
-            var query = WithYearLevelTargets(_dbContext.Events).Where(e => e.Status == 1);
+            var query = WithTargets(_dbContext.Events).Where(e => e.Status == 1);
             if (departmentId != null)
             {
                 query = query.Where(e => e.DepartmentId == departmentId);
@@ -101,7 +107,7 @@ namespace SeamsApp.Services
         {
             // Students are department-less but may attend any department's
             // events; department-less events are never student-facing.
-            var events = await WithYearLevelTargets(_dbContext.Events)
+            var events = await WithTargets(_dbContext.Events)
                 .Where(e => e.Status == 1 && e.DepartmentId != null)
                 .ToListAsync();
             return _mapper.Map<IEnumerable<EventResponse>>(events);
@@ -109,7 +115,7 @@ namespace SeamsApp.Services
 
         public async Task<EventResponse> GetEventByIdAsync(int eventId)
         {
-            var existingEvent = await WithYearLevelTargets(_dbContext.Events)
+            var existingEvent = await WithTargets(_dbContext.Events)
                                         .FirstOrDefaultAsync(e => e.EventId == eventId && e.Status == 1);
 
             if (existingEvent == null || !await CanReachEventAsync(existingEvent))
@@ -121,7 +127,7 @@ namespace SeamsApp.Services
 
         public async Task<int> UpdateEventAsync(int eventId, EventRequest request)
         {
-            var existingEvent = await WithYearLevelTargets(_dbContext.Events)
+            var existingEvent = await WithTargets(_dbContext.Events)
                 .FirstOrDefaultAsync(e => e.EventId == eventId);
             if (existingEvent == null)
             {
@@ -141,17 +147,28 @@ namespace SeamsApp.Services
             _dbContext.EventYearLevels.AddRange(addedIds
                 .Select(id => new EventYearLevel { EventId = eventId, YearLevelId = id }));
 
+            var requestedProgramIds = request.TargetPrograms.Distinct().ToList();
+            var currentProgramIds = existingEvent.ProgramTargets.Select(t => t.ProgramId).ToList();
+            var addedProgramIds = requestedProgramIds.Except(currentProgramIds).ToList();
+            await AcademicReferenceUtility.EnsureProgramsAvailableAsync(_dbContext, addedProgramIds);
+
+            _dbContext.EventProgramTargets.RemoveRange(
+                existingEvent.ProgramTargets.Where(t => !requestedProgramIds.Contains(t.ProgramId)).ToList());
+            _dbContext.EventProgramTargets.AddRange(addedProgramIds
+                .Select(id => new EventProgramTarget { EventId = eventId, ProgramId = id }));
+
             existingEvent.Title = request.Title;
 
             _dbContext.Events.Update(existingEvent);
             return await _dbContext.SaveChangesAsync();
         }
 
-        private static IQueryable<Event> WithYearLevelTargets(IQueryable<Event> events)
+        private static IQueryable<Event> WithTargets(IQueryable<Event> events)
         {
             return events
                 .Include(e => e.YearLevelTargets)
-                    .ThenInclude(t => t.YearLevel);
+                    .ThenInclude(t => t.YearLevel)
+                .Include(e => e.ProgramTargets);
         }
     }
 }

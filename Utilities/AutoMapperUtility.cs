@@ -36,14 +36,19 @@ namespace SeamsApp.Utilities
             // EVENT
             CreateMap<Event, EventRequest>()
                 .ForMember(dest => dest.TargetYearLevels, opt => opt.MapFrom(src =>
-                    src.YearLevelTargets.Select(t => t.YearLevelId).ToList()));
+                    src.YearLevelTargets.Select(t => t.YearLevelId).ToList()))
+                .ForMember(dest => dest.TargetPrograms, opt => opt.MapFrom(src =>
+                    src.ProgramTargets.Select(t => t.ProgramId).ToList()));
 
             CreateMap<EventRequest, Event>()
-                .ForMember(dest => dest.YearLevelTargets, opt => opt.Ignore());
+                .ForMember(dest => dest.YearLevelTargets, opt => opt.Ignore())
+                .ForMember(dest => dest.ProgramTargets, opt => opt.Ignore());
 
             CreateMap<Event, EventResponse>()
                 .ForMember(dest => dest.TargetYearLevels, opt => opt.MapFrom(src =>
                     src.YearLevelTargets.Select(t => t.YearLevelId).ToList()))
+                .ForMember(dest => dest.TargetPrograms, opt => opt.MapFrom(src =>
+                    src.ProgramTargets.Select(t => t.ProgramId).ToList()))
                 .ForMember(dest => dest.TargetYearLevelNames, opt => opt.MapFrom(src =>
                     src.YearLevelTargets.Select(t => t.YearLevel.Name).ToList()));
         }

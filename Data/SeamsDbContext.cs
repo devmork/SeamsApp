@@ -22,6 +22,7 @@ namespace SeamsApp.Data
         public DbSet<AcademicProgram> AcademicPrograms { get; set; }
         public DbSet<YearLevel> YearLevels { get; set; }
         public DbSet<EventYearLevel> EventYearLevels { get; set; }
+        public DbSet<EventProgramTarget> EventProgramTargets { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -70,6 +71,19 @@ namespace SeamsApp.Data
                 entity.HasOne(t => t.YearLevel)
                     .WithMany()
                     .HasForeignKey(t => t.YearLevelId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            builder.Entity<EventProgramTarget>(entity =>
+            {
+                entity.HasKey(t => new { t.EventId, t.ProgramId });
+                entity.HasOne(t => t.Event)
+                    .WithMany(e => e.ProgramTargets)
+                    .HasForeignKey(t => t.EventId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(t => t.Program)
+                    .WithMany()
+                    .HasForeignKey(t => t.ProgramId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 

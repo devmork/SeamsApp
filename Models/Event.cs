@@ -19,6 +19,7 @@ namespace SeamsApp.Models
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
         public virtual ICollection<Attendance> Attendances { get; set; } = new List<Attendance>();
         public virtual ICollection<EventYearLevel> YearLevelTargets { get; set; } = new List<EventYearLevel>();
+        public virtual ICollection<EventProgramTarget> ProgramTargets { get; set; } = new List<EventProgramTarget>();
     }
 }
 

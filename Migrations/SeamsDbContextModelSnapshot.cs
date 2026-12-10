@@ -381,6 +381,21 @@ namespace SeamsApp.Migrations
                     b.ToTable("Events");
                 });
 
+            modelBuilder.Entity("SeamsApp.Models.EventProgramTarget", b =>
+                {
+                    b.Property<int>("EventId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProgramId")
+                        .HasColumnType("int");
+
+                    b.HasKey("EventId", "ProgramId");
+
+                    b.HasIndex("ProgramId");
+
+                    b.ToTable("EventProgramTargets");
+                });
+
             modelBuilder.Entity("SeamsApp.Models.EventYearLevel", b =>
                 {
                     b.Property<int>("EventId")
@@ -737,6 +752,25 @@ namespace SeamsApp.Migrations
                     b.Navigation("Department");
                 });
 
+            modelBuilder.Entity("SeamsApp.Models.EventProgramTarget", b =>
+                {
+                    b.HasOne("SeamsApp.Models.Event", "Event")
+                        .WithMany("ProgramTargets")
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeamsApp.Models.AcademicProgram", "Program")
+                        .WithMany()
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Event");
+
+                    b.Navigation("Program");
+                });
+
             modelBuilder.Entity("SeamsApp.Models.EventYearLevel", b =>
                 {
                     b.HasOne("SeamsApp.Models.Event", "Event")
@@ -802,6 +836,8 @@ namespace SeamsApp.Migrations
             modelBuilder.Entity("SeamsApp.Models.Event", b =>
                 {
                     b.Navigation("Attendances");
+
+                    b.Navigation("ProgramTargets");
 
                     b.Navigation("YearLevelTargets");
                 });

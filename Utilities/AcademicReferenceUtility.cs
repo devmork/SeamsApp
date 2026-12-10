@@ -13,6 +13,15 @@ namespace SeamsApp.Utilities
                 throw new UnavailableReferenceException("The selected program is not available.");
         }
 
+        public static async Task EnsureProgramsAvailableAsync(SeamsDbContext dbContext, IEnumerable<int> programIds)
+        {
+            var ids = programIds.Distinct().ToList();
+            var availableCount = await dbContext.AcademicPrograms
+                .CountAsync(p => ids.Contains(p.AcademicProgramId) && !p.IsDeactivated);
+            if (availableCount != ids.Count)
+                throw new UnavailableReferenceException("A selected program is not available.");
+        }
+
         public static async Task EnsureYearLevelsAvailableAsync(SeamsDbContext dbContext, IEnumerable<int> yearLevelIds)
         {
             var ids = yearLevelIds.Distinct().ToList();
