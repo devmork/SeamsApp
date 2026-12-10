@@ -106,11 +106,20 @@ namespace SeamsApp.Services
         public async Task<IEnumerable<EventResponse>> GetStudentEventsAsync()
         {
             // Students are department-less but may attend any department's
-            // events; department-less events are never student-facing.
+            // events; department-less events are never student-facing. Events
+            // are further filtered by program/year-level targeting: an empty
+            // target list is unrestricted in that dimension, and a student
+            // with no value in a restricted dimension never matches.
+            var userId = ClaimsUtility.GetUserIdFromClaims(_httpContextAccessor.HttpContext!);
+            var student = await _dbContext.Students.FirstOrDefaultAsync(s => s.UserId == userId);
+
             var events = await WithTargets(_dbContext.Events)
                 .Where(e => e.Status == 1 && e.DepartmentId != null)
                 .ToListAsync();
-            return _mapper.Map<IEnumerable<EventResponse>>(events);
+            var visibleEvents = events
+                .Where(e => EventUtility.AppliesToStudent(e, student?.ProgramId, student?.YearLevelId))
+                .ToList();
+            return _mapper.Map<IEnumerable<EventResponse>>(visibleEvents);
         }
 
         public async Task<EventResponse> GetEventByIdAsync(int eventId)

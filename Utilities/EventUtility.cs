@@ -5,7 +5,7 @@ namespace SeamsApp.Utilities
     public static class EventUtility
     {
         /// <summary>
-        /// Events with no year-level targets are visible to everyone; scoped events only
+        /// Events with no year-level targets are visible to everyone; targeted events only
         /// match a student whose year-level id is one of their targets.
         /// </summary>
         public static bool AppliesToYearLevel(Event ev, int? studentYearLevelId)
@@ -18,7 +18,7 @@ namespace SeamsApp.Utilities
         }
 
         /// <summary>
-        /// Events with no program targets are visible to everyone; scoped events only
+        /// Events with no program targets are visible to everyone; targeted events only
         /// match a student whose program id is one of their targets.
         /// </summary>
         public static bool AppliesToProgram(Event ev, int? studentProgramId)

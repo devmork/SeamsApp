@@ -96,6 +96,14 @@ public class EventProgramTargetingTests
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToList();
     }
 
+    private static async Task<List<string?>> MyEventTitlesAsync(ApiSession student)
+    {
+        var response = await student.GetAsync("/api/event/my-events");
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray()
+            .Select(e => e.GetProperty("title").GetString()).ToList();
+    }
+
     [Fact]
     public async Task Event_create_and_edit_round_trip_target_programs()
     {
@@ -370,5 +378,50 @@ public class EventProgramTargetingTests
             .Select(g => g.GetProperty("eventTitle").GetString()).ToList();
         Assert.DoesNotContain("Restricted Program Event", titles);
         Assert.Contains("Open Program Event", titles);
+    }
+
+    [Fact]
+    public async Task My_events_apply_program_and_year_level_targeting()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var superAdmin = await app.LoginAsSuperAdminAsync();
+        var departmentAdmin = await app.LoginAsRoleAsync(Roles.DepartmentAdmin);
+        var targetedProgramId = await AcademicReferences.CreateProgramAsync(superAdmin, "BSIT");
+        var otherProgramId = await AcademicReferences.CreateProgramAsync(superAdmin, "BSCS");
+        var targetedYearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin, "3rd Year");
+        var otherYearLevelId = await AcademicReferences.CreateYearLevelAsync(superAdmin, "1st Year");
+
+        await CreateTargetedEventAsync(departmentAdmin, "Matching Event",
+            new[] { targetedProgramId }, new[] { targetedYearLevelId });
+        await CreateTargetedEventAsync(departmentAdmin, "Other Program Event",
+            new[] { otherProgramId }, Array.Empty<int>());
+        await CreateTargetedEventAsync(departmentAdmin, "Other Year Level Event",
+            Array.Empty<int>(), new[] { otherYearLevelId });
+        await CreateTargetedEventAsync(departmentAdmin, "Unrestricted Event",
+            Array.Empty<int>(), Array.Empty<int>());
+
+        var (student, studentId) = await SignupApproveAndLoginAsync(
+            app, superAdmin, targetedYearLevelId, targetedProgramId);
+
+        var titles = await MyEventTitlesAsync(student);
+        Assert.Contains("Matching Event", titles);
+        Assert.Contains("Unrestricted Event", titles);
+        Assert.DoesNotContain("Other Program Event", titles);
+        Assert.DoesNotContain("Other Year Level Event", titles);
+
+        // Legacy student with no program on record never matches a
+        // program-restricted event, but unrestricted events stay visible.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
+            var record = await db.Students.FindAsync(studentId);
+            Assert.NotNull(record);
+            record!.ProgramId = null;
+            await db.SaveChangesAsync();
+        }
+
+        var titlesWithoutProgram = await MyEventTitlesAsync(student);
+        Assert.DoesNotContain("Matching Event", titlesWithoutProgram);
+        Assert.Contains("Unrestricted Event", titlesWithoutProgram);
     }
 }
