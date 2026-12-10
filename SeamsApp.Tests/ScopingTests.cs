@@ -67,7 +67,6 @@ public class ScopingTests
         {
             title = sessionTitle,
             date = now.ToString("yyyy-MM-dd"),
-            session = "Morning",
             logType = "IN",
             startTime = now.AddMinutes(-5).ToString("HH:mm"),
             endTime = now.AddMinutes(30).ToString("HH:mm")
@@ -254,7 +253,6 @@ public class ScopingTests
                 EventId = orphan.EventId,
                 Title = "Orphan session",
                 Date = DateOnly.FromDateTime(now),
-                Session = "Morning",
                 LogType = "IN",
                 StartTime = TimeOnly.FromDateTime(now.AddMinutes(-5)),
                 EndTime = TimeOnly.FromDateTime(now.AddMinutes(30)),
@@ -309,7 +307,6 @@ public class ScopingTests
         {
             title = "Live session",
             date = now.ToString("yyyy-MM-dd"),
-            session = "Morning",
             logType = "IN",
             startTime = now.AddMinutes(-10).ToString("HH:mm"),
             endTime = now.AddMinutes(30).ToString("HH:mm")

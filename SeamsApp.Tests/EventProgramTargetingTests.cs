@@ -71,7 +71,6 @@ public class EventProgramTargetingTests
         {
             title = "Session",
             date = now.ToString("yyyy-MM-dd"),
-            session = "Morning",
             logType = "IN",
             startTime = now.AddMinutes(-10).ToString("HH:mm"),
             endTime = now.AddMinutes(30).ToString("HH:mm")

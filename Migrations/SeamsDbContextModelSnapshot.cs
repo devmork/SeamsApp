@@ -239,9 +239,6 @@ namespace SeamsApp.Migrations
                     b.Property<string>("LogType")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("Session")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<TimeOnly>("StartTime")
                         .HasColumnType("time");
 

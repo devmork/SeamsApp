@@ -70,7 +70,6 @@ public class ReleaseJourneyTests
         {
             title = sessionTitle,
             date = now.ToString("yyyy-MM-dd"),
-            session = "Morning",
             logType = "IN",
             startTime = now.AddMinutes(-5).ToString("HH:mm"),
             endTime = now.AddMinutes(30).ToString("HH:mm")

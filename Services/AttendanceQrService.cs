@@ -65,7 +65,6 @@ namespace SeamsApp.Services
             {
                 AttendanceId = attendance.AttendanceId,
                 EventTitle = attendance.Event.Title,
-                Session = attendance.Session,
                 Token = token,
                 QrCode = QRCodeImageBuilder.GetPngBytes(token),
                 ExpiresAt = AttendanceQrTokenUtility.GetExpiryUtc(rotationSeconds),
