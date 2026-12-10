@@ -125,6 +125,25 @@ public class EventSessionLifecycleTests
         Assert.Empty(bare.GetProperty("sessions").EnumerateArray());
     }
 
+    [Fact]
+    public async Task Empty_session_scan_feed_returns_empty_list_not_404()
+    {
+        using var app = await SeamsWebApplicationFactory.CreateInitializedAsync();
+        var departmentAdmin = await app.LoginAsRoleAsync(Roles.DepartmentAdmin);
+        var eventId = await CreateEventAsync(departmentAdmin, "Scanned event");
+        var sessionId = await CreateSessionAsync(
+            departmentAdmin, eventId, "Quiet session", "2026-06-15", "08:00", "10:00");
+
+        // The officer monitor polls this feed every few seconds; a session
+        // with no scans yet is a normal empty list, not a missing resource.
+        var officer = await app.LoginAsRoleAsync(Roles.DepartmentOfficer);
+        var response = await officer.GetAsync($"/api/attendance-record/attendance/{sessionId}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var records = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray();
+        Assert.Empty(records);
+    }
+
     private static async Task<int> CreateEventAsync(ApiSession departmentAdmin, string title)
     {
         (await departmentAdmin.Client.PostAsJsonAsync("/api/event", new
