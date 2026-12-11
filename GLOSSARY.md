@@ -58,6 +58,14 @@ _Avoid_: attendance (the code's entity name for a session), meeting, time slot
 A student's mark on one session, recorded by scanning the session's QR code.
 _Avoid_: scan, log entry, attendance (alone)
 
+**Session Absence**:
+An ended Session that a targeted Student has no AttendanceRecord for.
+_Avoid_: missed session, absent mark
+
+**Total Absences**:
+The count of a Student's Session Absences in one Event.
+_Avoid_: absence count, total absent
+
 **StudentApplication**:
 A student's self-service request to join, with statuses unverified, pending, approved, and rejected. Approval creates the student's account.
 _Avoid_: signup request, enrollment form, application (alone)
