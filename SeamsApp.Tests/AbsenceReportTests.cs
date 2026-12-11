@@ -145,36 +145,15 @@ public class AbsenceReportTests
         return await approve.Content.ReadFromJsonAsync<int>();
     }
 
-    private static async Task MutateStudentAsync(
-        SeamsWebApplicationFactory app, int studentId, Action<Student> mutate)
+    private static async Task MutateAsync<T>(
+        SeamsWebApplicationFactory app, int id, Action<T> mutate)
+        where T : class
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
-        var student = await db.Students.FindAsync(studentId);
-        Assert.NotNull(student);
-        mutate(student!);
-        await db.SaveChangesAsync();
-    }
-
-    private static async Task MutateEventAsync(
-        SeamsWebApplicationFactory app, int eventId, Action<Event> mutate)
-    {
-        using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
-        var ev = await db.Events.FindAsync(eventId);
-        Assert.NotNull(ev);
-        mutate(ev!);
-        await db.SaveChangesAsync();
-    }
-
-    private static async Task MutateSessionAsync(
-        SeamsWebApplicationFactory app, int attendanceId, Action<Attendance> mutate)
-    {
-        using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<SeamsDbContext>();
-        var session = await db.Attendances.FindAsync(attendanceId);
-        Assert.NotNull(session);
-        mutate(session!);
+        var entity = await db.Set<T>().FindAsync(id);
+        Assert.NotNull(entity);
+        mutate(entity!);
         await db.SaveChangesAsync();
     }
 
@@ -222,17 +201,17 @@ public class AbsenceReportTests
         var bobId = await CreateStudentAsync(app, superAdmin, BobSchoolId,
             "Bob", null, "Jones", null, programBsit, year3);
         // Whitespace-only middle name must be skipped in the Full Name.
-        await MutateStudentAsync(app, bobId, s => s.MiddleName = "   ");
+        await MutateAsync<Student>(app, bobId, s => s.MiddleName = "   ");
         var carolId = await CreateStudentAsync(app, superAdmin, CarolSchoolId,
             "Carol", null, "Lee", null, programBscs, year1);
         var daveId = await CreateStudentAsync(app, superAdmin, DaveSchoolId,
             "Dave", "X", "Brown", null, programBscs, year3);
         var eveId = await CreateStudentAsync(app, superAdmin, EveSchoolId,
             "Eve", null, "Nullprog", null, programBsit, year1);
-        await MutateStudentAsync(app, eveId, s => s.ProgramId = null);
+        await MutateAsync<Student>(app, eveId, s => s.ProgramId = null);
         var frankId = await CreateStudentAsync(app, superAdmin, FrankSchoolId,
             "Frank", null, "Nullyear", null, programBsit, year1);
-        await MutateStudentAsync(app, frankId, s => s.YearLevelId = null);
+        await MutateAsync<Student>(app, frankId, s => s.YearLevelId = null);
 
         var eventId = await CreateEventAsync(admin, "Unrestricted Event",
             Array.Empty<int>(), Array.Empty<int>());
@@ -242,7 +221,7 @@ public class AbsenceReportTests
         await CreateSessionAsync(admin, eventId, "Ongoing", SessionDate, "IN", "09:30", "10:30");
         await CreateSessionAsync(admin, eventId, "Upcoming", SessionDate, "IN", "12:00", "13:00");
         var inactiveEndedId = await CreateSessionAsync(admin, eventId, "Inactive Ended", SessionDate, "IN", "05:00", "06:00");
-        await MutateSessionAsync(app, inactiveEndedId, s => s.Status = 0);
+        await MutateAsync<Attendance>(app, inactiveEndedId, s => s.Status = 0);
 
         await InsertRecordAsync(app, endedInId, AliceSchoolId, status: 1,
             new DateTime(2026, 6, 15, 0, 30, 0, DateTimeKind.Utc));
@@ -575,13 +554,13 @@ public class AbsenceReportTests
 
         // Mirroring student history (which never filters on Student status):
         // an inactive targeted student still appears in the roster.
-        await MutateStudentAsync(app, world.AliceStudentId, s => s.Status = 0);
+        await MutateAsync<Student>(app, world.AliceStudentId, s => s.Status = 0);
         var report = await GetReportOkAsync(world.DepartmentAdmin, ReportUrl(world.UnrestrictedEventId));
         Assert.Equal(1, Row(report, AliceSchoolId).GetProperty("totalAbsences").GetInt32());
 
         // An inactive (soft-deleted) Event is not reportable, matching the
         // Event reads and student history.
-        await MutateEventAsync(app, world.UnrestrictedEventId, e => e.Status = 0);
+        await MutateAsync<Event>(app, world.UnrestrictedEventId, e => e.Status = 0);
         Assert.Equal(HttpStatusCode.NotFound,
             (await world.DepartmentAdmin.GetAsync(ReportUrl(world.UnrestrictedEventId))).StatusCode);
     }
