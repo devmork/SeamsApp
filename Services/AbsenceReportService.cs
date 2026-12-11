@@ -1,3 +1,4 @@
+using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using SeamsApp.Data;
 using SeamsApp.DTOs.AcademicProgram;
@@ -13,15 +14,18 @@ namespace SeamsApp.Services
     public class AbsenceReportService : IAbsenceReportService
     {
         private readonly SeamsDbContext _dbContext;
+        private readonly IMapper _mapper;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly TimeProvider _timeProvider;
 
         public AbsenceReportService(
             SeamsDbContext dbContext,
+            IMapper mapper,
             IHttpContextAccessor httpContextAccessor,
             TimeProvider timeProvider)
         {
             _dbContext = dbContext;
+            _mapper = mapper;
             _httpContextAccessor = httpContextAccessor;
             _timeProvider = timeProvider;
         }
@@ -39,12 +43,12 @@ namespace SeamsApp.Services
             // An inactive Event is not reportable, matching the Event reads
             // and student history. Targeting collections must be loaded or
             // EventUtility would read them as unrestricted.
-            var ev = await _dbContext.Events
+            var reportEvent = await _dbContext.Events
                 .Include(e => e.Department)
                 .Include(e => e.YearLevelTargets)
                 .Include(e => e.ProgramTargets)
                 .FirstOrDefaultAsync(e => e.EventId == eventId && e.Status == 1);
-            if (ev == null || ev.DepartmentId == null || ev.DepartmentId != callerDepartmentId)
+            if (reportEvent == null || reportEvent.DepartmentId == null || reportEvent.DepartmentId != callerDepartmentId)
                 return null;
 
             // Eligible Sessions: active Sessions of the Event that have
@@ -66,7 +70,7 @@ namespace SeamsApp.Services
                     .Include(s => s.AcademicProgram)
                     .Include(s => s.YearLevel)
                     .ToListAsync())
-                .Where(s => EventUtility.AppliesToStudent(ev, s.ProgramId, s.YearLevelId))
+                .Where(s => EventUtility.AppliesToStudent(reportEvent, s.ProgramId, s.YearLevelId))
                 .ToList();
 
             // Facets: distinct values of the targeted roster, computed
@@ -74,25 +78,14 @@ namespace SeamsApp.Services
             var programFacets = targetedStudents
                 .Where(s => s.ProgramId != null && s.AcademicProgram != null)
                 .GroupBy(s => s.ProgramId!.Value)
-                .Select(g => new AcademicProgramResponse
-                {
-                    ProgramId = g.Key,
-                    Name = g.First().AcademicProgram!.Name,
-                    IsDeactivated = g.First().AcademicProgram!.IsDeactivated
-                })
+                .Select(g => _mapper.Map<AcademicProgramResponse>(g.First().AcademicProgram!))
                 .OrderBy(p => p.Name)
                 .ToList();
 
             var yearLevelFacets = targetedStudents
                 .Where(s => s.YearLevelId != null && s.YearLevel != null)
                 .GroupBy(s => s.YearLevelId!.Value)
-                .Select(g => new YearLevelResponse
-                {
-                    YearLevelId = g.Key,
-                    Name = g.First().YearLevel!.Name,
-                    SortOrder = g.First().YearLevel!.SortOrder,
-                    IsDeactivated = g.First().YearLevel!.IsDeactivated
-                })
+                .Select(g => _mapper.Map<YearLevelResponse>(g.First().YearLevel!))
                 .OrderBy(y => y.SortOrder)
                 .ThenBy(y => y.Name)
                 .ToList();
@@ -123,19 +116,10 @@ namespace SeamsApp.Services
 
             return new AbsenceReportResponse
             {
-                EventId = ev.EventId,
-                EventTitle = ev.Title,
-                DepartmentName = ev.Department?.Name,
-                CountedSessions = countedSessions.Select(a => new AttendanceResponse
-                {
-                    AttendanceId = a.AttendanceId,
-                    EventId = a.EventId,
-                    Title = a.Title,
-                    Date = a.Date,
-                    LogType = a.LogType,
-                    StartTime = a.StartTime,
-                    EndTime = a.EndTime
-                }).ToList(),
+                EventId = reportEvent.EventId,
+                EventTitle = reportEvent.Title,
+                DepartmentName = reportEvent.Department?.Name,
+                CountedSessions = _mapper.Map<List<AttendanceResponse>>(countedSessions),
                 Rows = roster
                     .OrderBy(s => s.SchoolStudentId, StringComparer.Ordinal)
                     .Select(s => new AbsenceReportRowResponse
