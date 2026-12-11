@@ -1,9 +1,11 @@
 using AutoMapper;
+using SeamsApp.DTOs.AcademicProgram;
 using SeamsApp.DTOs.Attendance;
 using SeamsApp.DTOs.Auth;
 using SeamsApp.DTOs.Event;
 using SeamsApp.DTOs.Student;
 using SeamsApp.DTOs.StudentApplication;
+using SeamsApp.DTOs.YearLevel;
 using SeamsApp.Models;
 using SeamsApp.Models.Base;
 
@@ -32,6 +34,11 @@ namespace SeamsApp.Utilities
             CreateMap<StudentApplication, StudentApplicationResponse>()
                 .ForMember(dest => dest.YearLevel, opt => opt.MapFrom(src => src.YearLevel != null ? src.YearLevel.Name : null))
                 .ForMember(dest => dest.Course, opt => opt.MapFrom(src => src.AcademicProgram != null ? src.AcademicProgram.Name : null));
+
+            // ACADEMIC PROGRAM / YEAR LEVEL
+            CreateMap<AcademicProgram, AcademicProgramResponse>()
+                .ForMember(dest => dest.ProgramId, opt => opt.MapFrom(src => src.AcademicProgramId));
+            CreateMap<YearLevel, YearLevelResponse>();
 
             // EVENT
             CreateMap<Event, EventRequest>()
